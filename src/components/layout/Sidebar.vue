@@ -27,7 +27,6 @@ function handleNavClick() {
         <span class="sidebar__logo-icon">⬡</span>
         <span class="sidebar__logo-text">DataForge</span>
       </router-link>
-      <span class="sidebar__version">v2.0</span>
     </div>
 
     <nav class="sidebar__nav">
