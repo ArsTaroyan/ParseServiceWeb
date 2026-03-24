@@ -8,7 +8,7 @@ const emit = defineEmits<{
 }>()
 
 const navItems = [
-  { path: '/dashboard', label: 'Dashboard', icon: 'pi-th-large' },
+  { path: '/dashboard', label: 'Панель управления', icon: 'pi-th-large' },
   { path: '/parsers', label: 'Парсеры', icon: 'pi-play-circle' },
   { path: '/history', label: 'История', icon: 'pi-history' },
   { path: '/downloads', label: 'Загрузки', icon: 'pi-download' },
