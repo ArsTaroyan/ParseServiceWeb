@@ -2,7 +2,7 @@
 import { ref, onMounted } from 'vue'
 import { apiInfoMock } from '../mock/data'
 import StatusBadge from '../components/common/StatusBadge.vue'
-import type { ApiInfo, ApiRequest } from '../types'
+import type { ApiInfo } from '../types'
 
 const loading = ref(true)
 const apiInfo = ref<ApiInfo | null>(null)
@@ -22,8 +22,10 @@ function toggleToken() {
 }
 
 function copyToken() {
-  if (!apiInfo.value) return
-  navigator.clipboard.writeText(apiInfo.value.token).then(() => {
+  const token = apiInfo.value?.token
+  if (!token) return
+
+  navigator.clipboard.writeText(token).then(() => {
     copyFeedback.value = true
     setTimeout(() => {
       copyFeedback.value = false
