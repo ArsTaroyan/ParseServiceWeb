@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import StatusBadge from '../components/common/StatusBadge.vue'
-import ProgressBar from '../components/common/ProgressBar.vue'
 import EmptyState from '../components/common/EmptyState.vue'
+import { useParsingText } from '../composables/useParsingText'
 import { historyMock } from '../mock/data'
 import type { HistoryEntry } from '../types'
 
 const loading = ref(true)
 const history = ref<HistoryEntry[]>([])
+const { parsingText } = useParsingText()
 
 onMounted(() => {
   setTimeout(() => {
@@ -80,14 +81,10 @@ function stopParsing(entry: HistoryEntry) {
               </td>
               <td data-label="Парсер">{{ entry.parser }}</td>
               <td data-label="Статус">
-                <StatusBadge :status="entry.status" />
-                <div v-if="entry.status === 'PROCESSING' && entry.progress" style="margin-top: 6px; max-width: 120px;">
-                  <ProgressBar :value="entry.progress" />
-                  <span class="font-mono text-accent" style="font-size: 11px;">{{ entry.progress }}%</span>
-                </div>
-                <div v-if="entry.status === 'FAILED' && entry.error" style="margin-top: 4px;">
-                  <span style="font-size: 11px; color: var(--status-failed);">{{ entry.error }}</span>
-                </div>
+                <StatusBadge
+                  :status="entry.status"
+                  :text="entry.status === 'PROCESSING' ? parsingText : undefined"
+                />
               </td>
               <td data-label="Формат">
                 <span class="op-item__format">{{ entry.format }}</span>

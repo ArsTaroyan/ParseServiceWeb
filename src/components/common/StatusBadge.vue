@@ -9,7 +9,7 @@ defineProps<{
 const statusLabels: Record<ParserStatus, string> = {
   SUCCESS: 'Успешно',
   FAILED: 'Ошибка',
-  PROCESSING: 'В процессе',
+  PROCESSING: 'Парсинг...',
   STOPPED: 'Остановлен',
 }
 </script>
@@ -20,6 +20,6 @@ const statusLabels: Record<ParserStatus, string> = {
     :class="`status-badge--${status.toLowerCase()}`"
   >
     <span class="status-badge__dot"></span>
-    {{ text !== undefined ? text : statusLabels[status] }}
+    <span class="status-badge__text">{{ text !== undefined ? text : statusLabels[status] }}</span>
   </span>
 </template>

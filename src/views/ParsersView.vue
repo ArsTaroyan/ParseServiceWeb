@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
-import StatusBadge from '../components/common/StatusBadge.vue'
-import ProgressBar from '../components/common/ProgressBar.vue'
 import RunParserModal from '../components/modals/RunParserModal.vue'
+import { useParsingText } from '../composables/useParsingText'
 import { parsersMock } from '../mock/data'
 import type { Parser, ExportFormat } from '../types'
 
@@ -17,6 +16,7 @@ const parsers = ref(parsersMock)
 const parserStates = ref<Record<number, ParserState>>({})
 const modalParser = ref<Parser | null>(null)
 const modalOpen = ref(false)
+const { parsingText } = useParsingText()
 
 const intervals: Record<number, ReturnType<typeof setInterval>> = {}
 
@@ -127,25 +127,19 @@ function stopParsing(id: number) {
                 class="pulsing-dot"
               ></div>
               
-              <div style="flex: 1; display: flex; flex-direction: column; gap: 4px;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                  <span class="font-mono" style="font-size: 10px; color: var(--text-tertiary); text-transform: uppercase;">Парсинг...</span>
-                  <span class="font-mono text-accent" style="font-size: 11px; font-weight: 600;">
-                    {{ Math.round(parserStates[parser.id].progress) }}%
-                  </span>
-                </div>
-                <ProgressBar :value="parserStates[parser.id].progress" />
-              </div>
+              <span class="font-mono parsing-text-fixed" style="font-size: 10px; color: var(--text-tertiary); text-transform: uppercase;">
+                {{ parsingText }}
+              </span>
 
-              <div style="display: flex; gap: 6px; flex-shrink: 0; align-items: center; margin-left: 4px;">
-                <span class="op-item__format" style="font-size: 9px; padding: 2px 4px;">{{ parserStates[parser.id].format }}</span>
+              <div style="display: flex; gap: 8px; flex-shrink: 0; align-items: center; margin-left: auto;">
+                <span class="op-item__format" style="font-size: 9px; padding: 6px 10px;">{{ parserStates[parser.id].format }}</span>
                 <button 
-                  class="btn btn--danger btn--xs" 
-                  style="width: 28px; height: 28px; padding: 0; display: flex; align-items: center; justify-content: center;"
+                  class="btn btn--danger btn--sm"
                   @click="stopParsing(parser.id)"
                   title="Остановить"
                 >
-                  <i class="pi pi-stop"></i>
+                  <i class="pi pi-stop-circle"></i>
+                  Остановить
                 </button>
               </div>
             </div>
@@ -175,6 +169,11 @@ function stopParsing(id: number) {
 <style scoped>
 .pulsing-dot {
   animation: pulse-dot-anim 1.5s ease-in-out infinite;
+}
+
+.parsing-text-fixed {
+  display: inline-block;
+  width: 11ch;
 }
 
 @keyframes pulse-dot-anim {

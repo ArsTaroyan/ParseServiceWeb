@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
 import StatusBadge from '../components/common/StatusBadge.vue'
-import ProgressBar from '../components/common/ProgressBar.vue'
+import { useParsingText } from '../composables/useParsingText'
 import {
   activeJobMock,
   dashboardStatsMock,
@@ -15,6 +15,7 @@ const activeJob = ref<ActiveJob | null>(null)
 const stats = ref(dashboardStatsMock)
 const popular = ref(popularParsersMock)
 const recentOps = ref<HistoryEntry[]>([])
+const { parsingText } = useParsingText()
 let progressInterval: ReturnType<typeof setInterval> | null = null
 
 onMounted(() => {
@@ -76,21 +77,14 @@ const statCards = [
       <div v-if="activeJob" class="active-job mb-24">
         <div class="active-job__header">
           <div class="active-job__title">
-            <StatusBadge status="PROCESSING" />
             <span class="active-job__name">{{ activeJob.parser }}</span>
+            <StatusBadge status="PROCESSING" :text="parsingText" />
             <span class="op-item__format">{{ activeJob.format }}</span>
           </div>
           <button class="btn btn--danger btn--sm" @click="stopParsing">
             <i class="pi pi-stop-circle"></i>
             Остановить
           </button>
-        </div>
-        <div class="active-job__progress">
-          <ProgressBar :value="activeJob.progress" large />
-          <div class="progress-info">
-            <span class="progress-info__label">Прогресс парсинга</span>
-            <span class="progress-info__value">{{ activeJob.progress }}%</span>
-          </div>
         </div>
       </div>
 
@@ -138,7 +132,7 @@ const statCards = [
         </div>
 
         <!-- Recent Operations -->
-        <div class="card">
+        <div class="card card--recent-ops">
           <div class="card__header">
             <div>
               <div class="card__title">Последние операции</div>
@@ -152,10 +146,15 @@ const statCards = [
             <div
               v-for="op in recentOps"
               :key="op.id"
-              class="op-item"
+              class="op-item op-item--dashboard"
             >
-              <StatusBadge :status="op.status" />
-              <span class="op-item__name">{{ op.parser }}</span>
+              <div class="op-item__lead">
+                <span class="op-item__name">{{ op.parser }}</span>
+                <StatusBadge
+                  :status="op.status"
+                  :text="op.status === 'PROCESSING' ? parsingText : undefined"
+                />
+              </div>
               <span class="op-item__format">{{ op.format }}</span>
               <span class="op-item__date">{{ op.date }}</span>
             </div>

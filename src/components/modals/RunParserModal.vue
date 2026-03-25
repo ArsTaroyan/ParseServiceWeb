@@ -58,7 +58,7 @@ const formats: { value: ExportFormat; icon: string; desc: string }[] = [
             <span class="radio-option__label">
               <i :class="['pi', f.icon, 'radio-option__icon']"></i>
               <span class="radio-option__text">{{ f.value }}</span>
-              <span style="font-size: 11px; color: var(--text-tertiary);">{{ f.desc }}</span>
+              <span class="radio-option__desc">{{ f.desc }}</span>
             </span>
           </label>
         </div>
