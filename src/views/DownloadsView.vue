@@ -1,21 +1,37 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { onMounted, ref } from 'vue'
 import EmptyState from '../components/common/EmptyState.vue'
-import { filesMock } from '../mock/data'
+import { downloadRunFile, getDownloadsForCurrentUser } from '../api/user'
 import type { DownloadFile } from '../types'
 
 const loading = ref(true)
 const files = ref<DownloadFile[]>([])
+const error = ref<string | null>(null)
+
+async function loadFiles() {
+  loading.value = true
+  error.value = null
+
+  try {
+    files.value = await getDownloadsForCurrentUser()
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : 'Не удалось загрузить файлы'
+    files.value = []
+  } finally {
+    loading.value = false
+  }
+}
 
 onMounted(() => {
-  setTimeout(() => {
-    files.value = [...filesMock]
-    loading.value = false
-  }, 400)
+  void loadFiles()
 })
 
-function downloadFile(file: DownloadFile) {
-  alert(`Скачивание: ${file.name}`)
+async function downloadFile(file: DownloadFile) {
+  try {
+    await downloadRunFile(file.historyId)
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : `Не удалось скачать ${file.name}`
+  }
 }
 
 function deleteFile(file: DownloadFile) {
@@ -24,10 +40,16 @@ function deleteFile(file: DownloadFile) {
 
 function getFormatIcon(type: string): string {
   switch (type) {
-    case 'CSV': return 'pi-file'
-    case 'JSON': return 'pi-code'
-    case 'XLSX': return 'pi-file-excel'
-    default: return 'pi-file'
+    case 'CSV':
+      return 'pi-file'
+    case 'JSON':
+      return 'pi-code'
+    case 'XLSX':
+      return 'pi-file-excel'
+    case 'XML':
+      return 'pi-sitemap'
+    default:
+      return 'pi-file'
   }
 }
 </script>
@@ -40,7 +62,6 @@ function getFormatIcon(type: string): string {
       <p class="page-header__desc">Скачанные файлы результатов парсинга</p>
     </div>
 
-    <!-- Loading -->
     <div v-if="loading" class="card">
       <div class="card__body">
         <div v-for="i in 3" :key="i" style="display: flex; gap: 16px; margin-bottom: 16px;">
@@ -48,6 +69,18 @@ function getFormatIcon(type: string): string {
           <div class="skeleton" style="width: 60px; height: 16px;"></div>
           <div class="skeleton" style="width: 100px; height: 16px;"></div>
           <div class="skeleton" style="flex:1; height: 16px;"></div>
+        </div>
+      </div>
+    </div>
+
+    <div v-else-if="error" class="card">
+      <div class="card__body" style="display: grid; gap: 12px;">
+        <div style="color: var(--status-failed);">{{ error }}</div>
+        <div>
+          <button class="btn btn--outline btn--sm" @click="loadFiles">
+            <i class="pi pi-refresh"></i>
+            Повторить
+          </button>
         </div>
       </div>
     </div>
@@ -101,7 +134,7 @@ function getFormatIcon(type: string): string {
                   </button>
                   <button
                     class="btn btn--ghost btn--xs"
-                    title="Удалить"
+                    title="Убрать из списка"
                     style="color: var(--status-failed);"
                     @click="deleteFile(file)"
                   >

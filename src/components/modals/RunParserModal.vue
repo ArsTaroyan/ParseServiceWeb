@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { Parser, ExportFormat } from '../../types'
 
 const props = defineProps<{
@@ -14,20 +14,53 @@ const emit = defineEmits<{
 
 const selectedFormat = ref<ExportFormat>('CSV')
 
+const formatMeta: Record<ExportFormat, { icon: string; desc: string }> = {
+  CSV: { icon: 'pi-file', desc: 'Таблица' },
+  JSON: { icon: 'pi-code', desc: 'Код' },
+  XLSX: { icon: 'pi-file-excel', desc: 'Excel' },
+  XML: { icon: 'pi-sitemap', desc: 'XML' },
+}
+
+const availableFormats = computed<ExportFormat[]>(() => {
+  if (props.parser?.supportedFormats?.length) {
+    return props.parser.supportedFormats
+  }
+
+  return ['CSV', 'JSON', 'XLSX']
+})
+
+watch(
+  () => props.parser,
+  (parser) => {
+    if (parser?.supportedFormats?.length) {
+      selectedFormat.value = parser.supportedFormats[0]
+    } else {
+      selectedFormat.value = 'CSV'
+    }
+  },
+  { immediate: true },
+)
+
+watch(
+  () => props.open,
+  (open) => {
+    if (!open && props.parser?.supportedFormats?.length) {
+      selectedFormat.value = props.parser.supportedFormats[0]
+    }
+  },
+)
+
 function handleStart() {
+  if (!availableFormats.value.includes(selectedFormat.value)) {
+    selectedFormat.value = availableFormats.value[0]
+  }
   emit('start', selectedFormat.value)
 }
 
 function handleClose() {
-  selectedFormat.value = 'CSV'
+  selectedFormat.value = availableFormats.value[0]
   emit('close')
 }
-
-const formats: { value: ExportFormat; icon: string; desc: string }[] = [
-  { value: 'CSV', icon: 'pi-file', desc: 'Таблица' },
-  { value: 'JSON', icon: 'pi-code', desc: 'Код' },
-  { value: 'XLSX', icon: 'pi-file-excel', desc: 'Excel' },
-]
 </script>
 
 <template>
@@ -45,20 +78,20 @@ const formats: { value: ExportFormat; icon: string; desc: string }[] = [
         <label class="form-label">Формат результата</label>
         <div class="radio-group">
           <label
-            v-for="f in formats"
-            :key="f.value"
+            v-for="value in availableFormats"
+            :key="value"
             class="radio-option"
           >
             <input
               type="radio"
               name="format"
-              :value="f.value"
+              :value="value"
               v-model="selectedFormat"
             />
             <span class="radio-option__label">
-              <i :class="['pi', f.icon, 'radio-option__icon']"></i>
-              <span class="radio-option__text">{{ f.value }}</span>
-              <span class="radio-option__desc">{{ f.desc }}</span>
+              <i :class="['pi', formatMeta[value].icon, 'radio-option__icon']"></i>
+              <span class="radio-option__text">{{ value }}</span>
+              <span class="radio-option__desc">{{ formatMeta[value].desc }}</span>
             </span>
           </label>
         </div>

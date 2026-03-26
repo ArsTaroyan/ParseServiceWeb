@@ -1,59 +1,79 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
-import { apiInfoMock } from '../mock/data'
+import { onMounted, ref } from 'vue'
 import StatusBadge from '../components/common/StatusBadge.vue'
-import type { ApiInfo } from '../types'
+import { generateApiTokenForCurrentUser, getApiInfoForCurrentUser } from '../api/user'
+import type { ApiInfo, ParserStatus } from '../types'
 
 const loading = ref(true)
 const apiInfo = ref<ApiInfo | null>(null)
 const tokenVisible = ref(false)
 const copyFeedback = ref(false)
 const isGenerating = ref(false)
+const error = ref<string | null>(null)
+
+async function loadApiInfo() {
+  loading.value = true
+  error.value = null
+
+  try {
+    apiInfo.value = await getApiInfoForCurrentUser()
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : 'Не удалось загрузить данные API'
+  } finally {
+    loading.value = false
+  }
+}
 
 onMounted(() => {
-  setTimeout(() => {
-    apiInfo.value = { ...apiInfoMock }
-    loading.value = false
-  }, 400)
+  void loadApiInfo()
 })
 
 function toggleToken() {
   tokenVisible.value = !tokenVisible.value
 }
 
-function copyToken() {
+async function copyToken() {
   const token = apiInfo.value?.token
   if (!token) return
 
-  navigator.clipboard.writeText(token).then(() => {
+  try {
+    await navigator.clipboard.writeText(token)
     copyFeedback.value = true
     setTimeout(() => {
       copyFeedback.value = false
     }, 2000)
-  })
+  } catch {
+    error.value = 'Не удалось скопировать токен'
+  }
 }
 
+async function generateToken() {
+  if (!apiInfo.value || isGenerating.value) return
 
-function generateToken() {
-  if (!apiInfo.value) return
   isGenerating.value = true
-  
-  setTimeout(() => {
-    const chars = 'abcdef0123456789'
-    let newToken = 'sk_live_'
-    for (let i = 0; i < 32; i++) {
-      newToken += chars[Math.floor(Math.random() * chars.length)]
-    }
-    if (apiInfo.value) {
-      apiInfo.value.token = newToken
-    }
+  error.value = null
+
+  try {
+    const token = await generateApiTokenForCurrentUser()
+    apiInfo.value.token = token
+    tokenVisible.value = true
+    await loadApiInfo()
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : 'Не удалось сгенерировать токен'
+  } finally {
     isGenerating.value = false
-  }, 1000)
+  }
 }
 
 function maskToken(token: string): string {
   if (!token) return ''
   return token.slice(0, 12) + '•'.repeat(20) + token.slice(-4)
+}
+
+function requestStatus(status: number): ParserStatus {
+  if (status >= 200 && status < 300) return 'SUCCESS'
+  if (status < 200) return 'PROCESSING'
+  return 'FAILED'
 }
 </script>
 
@@ -65,7 +85,6 @@ function maskToken(token: string): string {
       <p class="page-header__desc">Управление API токеном и статистика использования</p>
     </div>
 
-    <!-- Loading -->
     <div v-if="loading">
       <div class="card mb-24">
         <div class="card__body">
@@ -75,15 +94,26 @@ function maskToken(token: string): string {
       </div>
     </div>
 
-    <!-- Empty State / Generate Token -->
-    <div v-if="apiInfo && !apiInfo.token" class="card empty-state" style="margin-bottom: 24px;">
+    <div v-else-if="error" class="card">
+      <div class="card__body" style="display: grid; gap: 12px;">
+        <div style="color: var(--status-failed);">{{ error }}</div>
+        <div>
+          <button class="btn btn--outline btn--sm" @click="loadApiInfo">
+            <i class="pi pi-refresh"></i>
+            Повторить
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div v-else-if="apiInfo && !apiInfo.token" class="card empty-state" style="margin-bottom: 24px;">
       <i class="pi pi-key empty-state__icon"></i>
-      <h3 style="font-size: 18px; font-weight: 700; margin-bottom: 8px;">API Токен не сгенерирован</h3>
+      <h3 style="font-size: 18px; font-weight: 700; margin-bottom: 8px;">API токен не сгенерирован</h3>
       <p class="empty-state__text" style="max-width: 400px; margin-bottom: 20px;">
-        Для использования API вам необходимо сгенерировать токен доступа. Обратите внимание, что токен генерируется только один раз.
+        Для использования API нужно сгенерировать токен доступа.
       </p>
-      <button 
-        class="btn btn--primary" 
+      <button
+        class="btn btn--primary"
         @click="generateToken"
         :disabled="isGenerating"
       >
@@ -92,12 +122,11 @@ function maskToken(token: string): string {
       </button>
     </div>
 
-    <!-- Token Section -->
     <template v-else-if="apiInfo && apiInfo.token">
       <div class="card mb-24">
         <div class="card__header">
           <div>
-            <div class="card__title">API Токен</div>
+            <div class="card__title">API токен</div>
             <div class="card__subtitle">Используйте этот токен для запросов к API</div>
           </div>
           <span
@@ -118,14 +147,13 @@ function maskToken(token: string): string {
               </button>
               <button class="btn btn--outline btn--xs" @click="copyToken">
                 <i class="pi pi-copy"></i>
-                Copy
+                Скопировать
               </button>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- Usage Stats -->
       <div class="card mb-24">
         <div class="card__header">
           <div>
@@ -153,8 +181,7 @@ function maskToken(token: string): string {
         </div>
       </div>
 
-      <!-- Request History -->
-      <div class="card" v-if="apiInfo.requestHistory && apiInfo.requestHistory.length > 0">
+      <div class="card" v-if="apiInfo.requestHistory.length > 0">
         <div class="card__header">
           <div>
             <div class="card__title">История запросов</div>
@@ -181,8 +208,8 @@ function maskToken(token: string): string {
                   <span class="op-item__format">{{ req.method }}</span>
                 </td>
                 <td data-label="Статус">
-                  <StatusBadge 
-                    :status="req.status === 200 ? 'SUCCESS' : 'FAILED'" 
+                  <StatusBadge
+                    :status="requestStatus(req.status)"
                     :text="String(req.status)"
                   />
                 </td>
@@ -198,5 +225,9 @@ function maskToken(token: string): string {
         </div>
       </div>
     </template>
+
+    <div v-else class="card">
+      <div class="card__body">Данные API пока недоступны</div>
+    </div>
   </div>
 </template>

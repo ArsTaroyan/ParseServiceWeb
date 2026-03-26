@@ -1,35 +1,36 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { onMounted, ref } from 'vue'
 import StatusBadge from '../components/common/StatusBadge.vue'
 import EmptyState from '../components/common/EmptyState.vue'
 import { useParsingText } from '../composables/useParsingText'
-import { historyMock } from '../mock/data'
+import { downloadRunFile, getUserHistory, repeatRun, stopRun } from '../api/user'
 import type { HistoryEntry } from '../types'
 
 const loading = ref(true)
 const history = ref<HistoryEntry[]>([])
 const { parsingText } = useParsingText()
 
+async function loadHistory() {
+  history.value = await getUserHistory()
+  loading.value = false
+}
+
 onMounted(() => {
-  setTimeout(() => {
-    history.value = [...historyMock]
-    loading.value = false
-  }, 500)
+  void loadHistory()
 })
 
-function downloadFile(entry: HistoryEntry) {
-  alert(`Скачивание файла: ${entry.parser.toLowerCase()}_data.${entry.format.toLowerCase()}`)
+async function downloadFile(entry: HistoryEntry) {
+  await downloadRunFile(entry.id)
 }
 
-function repeatParsing(entry: HistoryEntry) {
-  alert(`Повторный запуск: ${entry.parser}`)
+async function repeatParsing(entry: HistoryEntry) {
+  await repeatRun(entry.id)
+  await loadHistory()
 }
 
-function stopParsing(entry: HistoryEntry) {
-  const idx = history.value.findIndex((h) => h.id === entry.id)
-  if (idx !== -1) {
-    history.value[idx] = { ...history.value[idx], status: 'STOPPED', progress: undefined }
-  }
+async function stopParsing(entry: HistoryEntry) {
+  await stopRun(entry.id)
+  await loadHistory()
 }
 </script>
 
@@ -41,7 +42,6 @@ function stopParsing(entry: HistoryEntry) {
       <p class="page-header__desc">Все запуски парсеров и их результаты</p>
     </div>
 
-    <!-- Loading -->
     <div v-if="loading" class="card">
       <div class="card__body">
         <div v-for="i in 4" :key="i" style="display: flex; gap: 16px; margin-bottom: 16px;">
@@ -99,7 +99,7 @@ function stopParsing(entry: HistoryEntry) {
               <td data-label="Действия">
                 <div class="data-table__actions">
                   <button
-                    v-if="entry.status === 'SUCCESS'"
+                    v-if="entry.canDownload"
                     class="btn btn--ghost btn--xs"
                     title="Скачать"
                     @click="downloadFile(entry)"

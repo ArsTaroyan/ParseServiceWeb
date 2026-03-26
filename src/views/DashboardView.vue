@@ -1,52 +1,54 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import StatusBadge from '../components/common/StatusBadge.vue'
 import { useParsingText } from '../composables/useParsingText'
-import {
-  activeJobMock,
-  dashboardStatsMock,
-  popularParsersMock,
-  historyMock,
-} from '../mock/data'
-import type { ActiveJob, HistoryEntry } from '../types'
+import { getDashboardData, stopRun } from '../api/user'
+import type { ActiveJob, DashboardStats, HistoryEntry, PopularParser } from '../types'
 
 const loading = ref(true)
 const activeJob = ref<ActiveJob | null>(null)
-const stats = ref(dashboardStatsMock)
-const popular = ref(popularParsersMock)
+const stats = ref<DashboardStats>({
+  totalRuns: 0,
+  success: 0,
+  failed: 0,
+  filesDownloaded: 0,
+})
+const popular = ref<PopularParser[]>([])
 const recentOps = ref<HistoryEntry[]>([])
 const { parsingText } = useParsingText()
-let progressInterval: ReturnType<typeof setInterval> | null = null
+let refreshTimer: ReturnType<typeof setInterval> | null = null
+
+async function loadDashboard() {
+  const data = await getDashboardData()
+  activeJob.value = data.activeJob
+  stats.value = data.stats
+  popular.value = data.popular
+  recentOps.value = data.recentOps
+  loading.value = false
+}
 
 onMounted(() => {
-  setTimeout(() => {
-    activeJob.value = { ...activeJobMock }
-    recentOps.value = historyMock.slice(0, 5)
-    loading.value = false
+  void loadDashboard()
 
-    // Simulate progress
-    progressInterval = setInterval(() => {
-      if (activeJob.value && activeJob.value.progress < 100) {
-        activeJob.value.progress = Math.min(activeJob.value.progress + 1, 100)
-        if (activeJob.value.progress >= 100) {
-          activeJob.value = null
-          clearInterval(progressInterval!)
-        }
-      }
-    }, 800)
-  }, 600)
+  refreshTimer = setInterval(() => {
+    void loadDashboard()
+  }, 3000)
 })
 
 onUnmounted(() => {
-  if (progressInterval) clearInterval(progressInterval)
+  if (refreshTimer) clearInterval(refreshTimer)
 })
 
-function stopParsing() {
-  activeJob.value = null
-  if (progressInterval) clearInterval(progressInterval)
+async function stopParsing() {
+  if (!activeJob.value) return
+  await stopRun(activeJob.value.id)
+  await loadDashboard()
 }
 
-const maxRuns = Math.max(...popularParsersMock.map((p) => p.runs))
+const maxRuns = computed(() => {
+  if (!popular.value.length) return 1
+  return Math.max(...popular.value.map((p) => p.runs), 1)
+})
 
 const statCards = [
   { label: 'Всего запусков', icon: 'pi-bolt', color: 'blue', key: 'totalRuns' as const },
@@ -64,7 +66,6 @@ const statCards = [
       <p class="page-header__desc">Обзор активности и статистика парсинга</p>
     </div>
 
-    <!-- Loading skeleton -->
     <div v-if="loading" class="stats-grid mb-24">
       <div v-for="i in 4" :key="i" class="stat-card">
         <div class="skeleton skeleton--title" style="width: 40%; height: 20px;"></div>
@@ -73,7 +74,6 @@ const statCards = [
     </div>
 
     <template v-else>
-      <!-- Active Job -->
       <div v-if="activeJob" class="active-job mb-24">
         <div class="active-job__header">
           <div class="active-job__title">
@@ -88,7 +88,6 @@ const statCards = [
         </div>
       </div>
 
-      <!-- Stats -->
       <div class="stats-grid mb-24">
         <div
           v-for="s in statCards"
@@ -103,9 +102,7 @@ const statCards = [
         </div>
       </div>
 
-      <!-- Bottom grid -->
       <div class="grid-2">
-        <!-- Popular Parsers -->
         <div class="card">
           <div class="card__header">
             <div>
@@ -131,7 +128,6 @@ const statCards = [
           </div>
         </div>
 
-        <!-- Recent Operations -->
         <div class="card card--recent-ops">
           <div class="card__header">
             <div>

@@ -1,70 +1,82 @@
-export type ParserStatus = 'SUCCESS' | 'FAILED' | 'PROCESSING' | 'STOPPED'
+export type ParserStatus =
+  | 'SUCCESS'
+  | 'FAILED'
+  | 'PROCESSING'
+  | 'STOPPED'
+  | 'CANCELLED';
+
+export type ExportFormat = 'CSV' | 'JSON' | 'XLSX' | 'XML';
 
 export interface Parser {
-  id: number
-  name: string
-  type: string
-  description?: string
-  icon?: string
+  id: string;
+  name: string;
+  type: string;
+  description?: string;
+  icon?: string;
+  supportedFormats: ExportFormat[];
 }
 
 export interface ActiveJob {
-  parserId: number
-  parser: string
-  status: 'PROCESSING'
-  progress: number
-  format: ExportFormat
-  startedAt: string
+  id: string;
+  parserId: string;
+  parser: string;
+  status: 'PROCESSING';
+  progress: number;
+  format: ExportFormat;
+  startedAt: string;
 }
 
-export type ExportFormat = 'CSV' | 'JSON' | 'XLSX'
-
 export interface HistoryEntry {
-  id: number
-  parserId: number
-  parser: string
-  status: ParserStatus
-  format: ExportFormat
-  count?: number
-  date: string
-  progress?: number
-  error?: string
+  id: string;
+  parserId: string;
+  parser: string;
+  status: ParserStatus;
+  format: ExportFormat;
+  count?: number;
+  fileSize?: number;
+  date: string;
+  time: string;
+  startedAt: string;
+  completedAt?: string;
+  progress?: number;
+  error?: string;
+  canDownload: boolean;
 }
 
 export interface DownloadFile {
-  id: number
-  name: string
-  type: ExportFormat
-  parser: string
-  date: string
-  size: string
-  historyId: number
+  id: string;
+  name: string;
+  type: ExportFormat;
+  parser: string;
+  date: string;
+  size: string;
+  historyId: string;
 }
 
 export interface DashboardStats {
-  totalRuns: number
-  success: number
-  failed: number
-  filesDownloaded: number
+  totalRuns: number;
+  success: number;
+  failed: number;
+  filesDownloaded: number;
 }
 
 export interface PopularParser {
-  name: string
-  runs: number
+  name: string;
+  runs: number;
 }
 
 export interface ApiRequest {
-  id: number
-  endpoint: string
-  method: string
-  status: number
-  date: string
-  time: string
+  id: number;
+  endpoint: string;
+  method: string;
+  status: number;
+  date: string;
+  time: string;
 }
 
 export interface ApiInfo {
-  token: string | null
-  totalRequests: number
-  todayRequests: number
-  requestHistory: ApiRequest[]
+  token: string | null;
+  totalRequests: number;
+  todayRequests: number;
+  requestHistory: ApiRequest[];
 }

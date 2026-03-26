@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import RunParserModal from '../components/modals/RunParserModal.vue'
 import { useParsingText } from '../composables/useParsingText'
-import { parsersMock } from '../mock/data'
-import type { Parser, ExportFormat } from '../types'
+import { getParsersForCurrentUser, getUserHistory, runParserForCurrentUser, stopRun } from '../api/user'
+import type { ExportFormat, Parser } from '../types'
 
 interface ParserState {
   status: 'idle' | 'processing'
@@ -12,30 +12,57 @@ interface ParserState {
 }
 
 const loading = ref(true)
-const parsers = ref(parsersMock)
-const parserStates = ref<Record<number, ParserState>>({})
+const parsers = ref<Parser[]>([])
+const parserStates = ref<Record<string, ParserState>>({})
+const activeRunByParser = ref<Record<string, string>>({})
 const modalParser = ref<Parser | null>(null)
 const modalOpen = ref(false)
 const { parsingText } = useParsingText()
+let refreshTimer: ReturnType<typeof setInterval> | null = null
 
-const intervals: Record<number, ReturnType<typeof setInterval>> = {}
+async function loadParsersData() {
+  const [loadedParsers, history] = await Promise.all([
+    getParsersForCurrentUser(),
+    getUserHistory(),
+  ])
+
+  parsers.value = loadedParsers
+
+  const nextStates: Record<string, ParserState> = {}
+  const nextActiveMap: Record<string, string> = {}
+
+  for (const parser of loadedParsers) {
+    const activeRun = history.find(
+      (entry) => entry.parserId === parser.id && entry.status === 'PROCESSING',
+    )
+
+    if (activeRun) {
+      nextStates[parser.id] = {
+        status: 'processing',
+        progress: activeRun.progress ?? 50,
+        format: activeRun.format,
+      }
+      nextActiveMap[parser.id] = activeRun.id
+    } else {
+      nextStates[parser.id] = { status: 'idle', progress: 0 }
+    }
+  }
+
+  parserStates.value = nextStates
+  activeRunByParser.value = nextActiveMap
+  loading.value = false
+}
 
 onMounted(() => {
-  // Initialize parser states
-  parsers.value.forEach((p) => {
-    parserStates.value[p.id] = { status: 'idle', progress: 0 }
-  })
-  // Pre-set one as processing (Wildberries)
-  parserStates.value[1] = { status: 'processing', progress: 65, format: 'CSV' }
-  startProgress(1)
+  void loadParsersData()
 
-  setTimeout(() => {
-    loading.value = false
-  }, 400)
+  refreshTimer = setInterval(() => {
+    void loadParsersData()
+  }, 3000)
 })
 
 onUnmounted(() => {
-  Object.values(intervals).forEach(clearInterval)
+  if (refreshTimer) clearInterval(refreshTimer)
 })
 
 function openModal(parser: Parser) {
@@ -48,32 +75,21 @@ function closeModal() {
   modalParser.value = null
 }
 
-function startParsing(format: ExportFormat) {
+async function startParsing(format: ExportFormat) {
   if (!modalParser.value) return
-  const id = modalParser.value.id
-  parserStates.value[id] = { status: 'processing', progress: 0, format }
+
+  const parserId = modalParser.value.id
   closeModal()
-  startProgress(id)
+  await runParserForCurrentUser(parserId, format)
+  await loadParsersData()
 }
 
-function startProgress(id: number) {
-  if (intervals[id]) clearInterval(intervals[id])
-  intervals[id] = setInterval(() => {
-    const state = parserStates.value[id]
-    if (state && state.status === 'processing') {
-      state.progress = Math.min(state.progress + Math.random() * 3, 100)
-      if (state.progress >= 100) {
-        state.status = 'idle'
-        state.progress = 100
-        clearInterval(intervals[id])
-      }
-    }
-  }, 600)
-}
+async function stopParsing(parserId: string) {
+  const runId = activeRunByParser.value[parserId]
+  if (!runId) return
 
-function stopParsing(id: number) {
-  if (intervals[id]) clearInterval(intervals[id])
-  parserStates.value[id] = { status: 'idle', progress: 0 }
+  await stopRun(runId)
+  await loadParsersData()
 }
 </script>
 
@@ -85,15 +101,11 @@ function stopParsing(id: number) {
       <p class="page-header__desc">Доступные парсеры для запуска</p>
     </div>
 
-    <!-- Loading -->
     <div v-if="loading" class="parser-grid">
       <div v-for="i in 4" :key="i" class="parser-card">
-        <div style="display:flex; gap: 14px; margin-bottom: 14px;">
-          <div class="skeleton" style="width: 44px; height: 44px; border-radius: 8px;"></div>
-          <div style="flex:1;">
-            <div class="skeleton skeleton--title"></div>
-            <div class="skeleton skeleton--text" style="width: 40%;"></div>
-          </div>
+        <div style="margin-bottom: 14px;">
+          <div class="skeleton skeleton--title"></div>
+          <div class="skeleton skeleton--text" style="width: 40%;"></div>
         </div>
         <div class="skeleton skeleton--text"></div>
         <div class="skeleton skeleton--text" style="width: 70%;"></div>
@@ -107,9 +119,6 @@ function stopParsing(id: number) {
         class="parser-card"
       >
         <div class="parser-card__header">
-          <div class="parser-card__icon">
-            <i :class="['pi', parser.icon || 'pi-cog']"></i>
-          </div>
           <div class="parser-card__info">
             <div class="parser-card__name">{{ parser.name }}</div>
             <div class="parser-card__type">{{ parser.type }}</div>
@@ -119,21 +128,20 @@ function stopParsing(id: number) {
         <p class="parser-card__desc">{{ parser.description || 'Описание недоступно' }}</p>
 
         <div class="parser-card__footer" style="min-height: 36px;">
-          <!-- Processing state -->
           <template v-if="parserStates[parser.id]?.status === 'processing'">
             <div style="display: flex; align-items: center; gap: 10px; width: 100%;">
-              <div 
+              <div
                 style="width: 8px; height: 8px; border-radius: 50%; background: var(--status-processing); flex-shrink: 0;"
                 class="pulsing-dot"
               ></div>
-              
+
               <span class="font-mono parsing-text-fixed" style="font-size: 10px; color: var(--text-tertiary); text-transform: uppercase;">
                 {{ parsingText }}
               </span>
 
               <div style="display: flex; gap: 8px; flex-shrink: 0; align-items: center; margin-left: auto;">
                 <span class="op-item__format" style="font-size: 9px; padding: 6px 10px;">{{ parserStates[parser.id].format }}</span>
-                <button 
+                <button
                   class="btn btn--danger btn--sm"
                   @click="stopParsing(parser.id)"
                   title="Остановить"
@@ -145,7 +153,6 @@ function stopParsing(id: number) {
             </div>
           </template>
 
-          <!-- Idle state -->
           <template v-else>
             <span></span>
             <button class="btn btn--primary btn--sm" @click="openModal(parser)">

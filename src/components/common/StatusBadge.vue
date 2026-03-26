@@ -11,6 +11,7 @@ const statusLabels: Record<ParserStatus, string> = {
   FAILED: 'Ошибка',
   PROCESSING: 'Парсинг...',
   STOPPED: 'Остановлен',
+  CANCELLED: 'Отменен',
 }
 </script>
 
