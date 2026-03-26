@@ -6,6 +6,7 @@ import { getDashboardData, stopRun } from '../api/user'
 import type { ActiveJob, DashboardStats, HistoryEntry, PopularParser } from '../types'
 
 const loading = ref(true)
+const error = ref<string | null>(null)
 const activeJob = ref<ActiveJob | null>(null)
 const stats = ref<DashboardStats>({
   totalRuns: 0,
@@ -19,12 +20,28 @@ const { parsingText } = useParsingText()
 let refreshTimer: ReturnType<typeof setInterval> | null = null
 
 async function loadDashboard() {
-  const data = await getDashboardData()
-  activeJob.value = data.activeJob
-  stats.value = data.stats
-  popular.value = data.popular
-  recentOps.value = data.recentOps
-  loading.value = false
+  try {
+    const data = await getDashboardData()
+    activeJob.value = data.activeJob
+    stats.value = data.stats
+    popular.value = data.popular
+    recentOps.value = data.recentOps
+    error.value = null
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Не удалось загрузить дашборд'
+    error.value = message
+    activeJob.value = null
+    stats.value = {
+      totalRuns: 0,
+      success: 0,
+      failed: 0,
+      filesDownloaded: 0,
+    }
+    popular.value = []
+    recentOps.value = []
+  } finally {
+    loading.value = false
+  }
 }
 
 onMounted(() => {
@@ -41,8 +58,12 @@ onUnmounted(() => {
 
 async function stopParsing() {
   if (!activeJob.value) return
-  await stopRun(activeJob.value.id)
-  await loadDashboard()
+  try {
+    await stopRun(activeJob.value.id)
+    await loadDashboard()
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : 'Не удалось остановить запуск'
+  }
 }
 
 const maxRuns = computed(() => {
@@ -70,6 +91,18 @@ const statCards = [
       <div v-for="i in 4" :key="i" class="stat-card">
         <div class="skeleton skeleton--title" style="width: 40%; height: 20px;"></div>
         <div class="skeleton skeleton--text" style="width: 60%; height: 32px; margin-top: 12px;"></div>
+      </div>
+    </div>
+
+    <div v-else-if="error" class="card">
+      <div class="card__body" style="display: grid; gap: 12px;">
+        <div style="color: var(--status-failed);">{{ error }}</div>
+        <div>
+          <button class="btn btn--outline btn--sm" @click="loadDashboard">
+            <i class="pi pi-refresh"></i>
+            Повторить
+          </button>
+        </div>
       </div>
     </div>
 

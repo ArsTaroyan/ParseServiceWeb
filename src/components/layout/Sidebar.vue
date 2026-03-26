@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
+import { resolveCurrentUserLogin } from '../../api/user'
 
 const route = useRoute()
+const accountLogin = ref('user')
 
 const emit = defineEmits<{
   closeMobile: []
@@ -18,6 +21,26 @@ const navItems = [
 function handleNavClick() {
   emit('closeMobile')
 }
+
+async function loadCurrentLogin() {
+  const role = localStorage.getItem('parse_service_role')?.trim().toLowerCase()
+  const storedLogin = localStorage.getItem('parse_service_login')?.trim()
+
+  if (role === 'user' && storedLogin) {
+    accountLogin.value = storedLogin
+    return
+  }
+
+  try {
+    accountLogin.value = await resolveCurrentUserLogin()
+  } catch {
+    accountLogin.value = storedLogin || 'user'
+  }
+}
+
+onMounted(() => {
+  void loadCurrentLogin()
+})
 </script>
 
 <template>
@@ -51,7 +74,7 @@ function handleNavClick() {
         </div>
         <div class="sidebar__user-info">
           <span class="sidebar__user-name">Пользователь</span>
-          <span class="sidebar__user-plan">Pro Plan</span>
+          <span class="sidebar__user-plan">{{ accountLogin }}</span>
         </div>
       </div>
     </div>

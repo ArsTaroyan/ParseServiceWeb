@@ -13,6 +13,8 @@ import { apiRequest, buildApiUrl } from './client';
 
 interface AdminUser {
   id: string;
+  name?: string;
+  email?: string;
   status: 'active' | 'blocked';
 }
 
@@ -47,6 +49,100 @@ interface AdminHistory {
 let cachedUserId: string | null = null;
 
 const USER_ID_STORAGE_KEY = 'parse_service_user_id';
+const LOGIN_STORAGE_KEY = 'parse_service_login';
+const ROLE_STORAGE_KEY = 'parse_service_role';
+
+function parseApiError(error: unknown): {
+  message: string;
+  statusCode?: number;
+} {
+  const fallback =
+    error instanceof Error ? error.message : String(error ?? 'Unknown error');
+
+  try {
+    const parsed = JSON.parse(fallback) as {
+      message?: string | string[];
+      statusCode?: number;
+    };
+    const parsedMessage = Array.isArray(parsed.message)
+      ? String(parsed.message[0] ?? fallback)
+      : typeof parsed.message === 'string'
+        ? parsed.message
+        : fallback;
+    return {
+      message: parsedMessage,
+      statusCode: parsed.statusCode,
+    };
+  } catch {
+    return { message: fallback };
+  }
+}
+
+function isUserNotFoundError(error: unknown): boolean {
+  const { message, statusCode } = parseApiError(error);
+  return (
+    statusCode === 404 &&
+    /user\s+.+\s+not\s+found/i.test(message)
+  );
+}
+
+function clearStoredUserId(): void {
+  cachedUserId = null;
+  localStorage.removeItem(USER_ID_STORAGE_KEY);
+}
+
+async function pickCurrentUserIdByList(): Promise<string> {
+  const storedRole = localStorage.getItem(ROLE_STORAGE_KEY)?.trim().toLowerCase();
+  const storedLoginRaw = localStorage.getItem(LOGIN_STORAGE_KEY)?.trim();
+  if (storedRole === 'admin') {
+    throw new Error('Вы вошли как администратор. Откройте админ-панель.');
+  }
+  if (storedRole !== 'user' || !storedLoginRaw) {
+    throw new Error(
+      'Сессия пользователя не найдена. Выполните вход через landing на этом же адресе (localhost или 127.0.0.1).',
+    );
+  }
+
+  const users = await apiRequest<AdminUser[]>('/admin/users');
+  if (!users.length) {
+    throw new Error('Нет доступных пользователей. Создайте пользователя в админке.');
+  }
+
+  const storedLogin = storedLoginRaw.toLowerCase();
+  const byLogin = users.find((user) => {
+    const name = user.name?.trim().toLowerCase();
+    const email = user.email?.trim().toLowerCase();
+    return user.status === 'active' && (name === storedLogin || email === storedLogin);
+  });
+
+  if (!byLogin) {
+    throw new Error('Пользователь не найден или заблокирован. Войдите снова.');
+  }
+
+  const picked = byLogin.id;
+  cachedUserId = picked;
+  localStorage.setItem(USER_ID_STORAGE_KEY, picked);
+  localStorage.setItem(ROLE_STORAGE_KEY, 'user');
+  return picked;
+}
+
+async function withCurrentUser<T>(
+  run: (userId: string) => Promise<T>,
+): Promise<T> {
+  const userId = await resolveCurrentUserId();
+
+  try {
+    return await run(userId);
+  } catch (error) {
+    if (!isUserNotFoundError(error)) {
+      throw error;
+    }
+
+    clearStoredUserId();
+    const refreshedUserId = await resolveCurrentUserId({ forceRefresh: true });
+    return run(refreshedUserId);
+  }
+}
 
 function toFormat(value: AdminHistory['exportFormat'] | AdminParser['supportedFormats'][number]): ExportFormat {
   switch (value) {
@@ -110,79 +206,97 @@ function formatSizeMb(sizeMb: number | undefined): string {
   return `${sizeMb.toFixed(1)} MB`;
 }
 
-export async function resolveCurrentUserId(): Promise<string> {
-  if (cachedUserId) {
+export async function resolveCurrentUserId(options?: { forceRefresh?: boolean }): Promise<string> {
+  const forceRefresh = options?.forceRefresh ?? false;
+
+  if (!forceRefresh && cachedUserId) {
     return cachedUserId;
   }
 
-  const envUserId = (import.meta.env.VITE_USER_ID as string | undefined)?.trim();
-  if (envUserId) {
-    cachedUserId = envUserId;
-    localStorage.setItem(USER_ID_STORAGE_KEY, envUserId);
-    return envUserId;
+  if (!forceRefresh) {
+    const envUserId = (import.meta.env.VITE_USER_ID as string | undefined)?.trim();
+    if (envUserId) {
+      cachedUserId = envUserId;
+      localStorage.setItem(USER_ID_STORAGE_KEY, envUserId);
+      return envUserId;
+    }
+
+    const storedUserId = localStorage.getItem(USER_ID_STORAGE_KEY)?.trim();
+    if (storedUserId) {
+      cachedUserId = storedUserId;
+      return storedUserId;
+    }
   }
 
-  const storedUserId = localStorage.getItem(USER_ID_STORAGE_KEY)?.trim();
-  if (storedUserId) {
-    cachedUserId = storedUserId;
-    return storedUserId;
+  return pickCurrentUserIdByList();
+}
+
+export async function resolveCurrentUserLogin(): Promise<string> {
+  const role = localStorage.getItem(ROLE_STORAGE_KEY)?.trim().toLowerCase();
+  const storedLogin = localStorage.getItem(LOGIN_STORAGE_KEY)?.trim();
+  if (role === 'user' && storedLogin) {
+    return storedLogin;
   }
 
-  const users = await apiRequest<AdminUser[]>('/admin/users');
-  if (!users.length) {
-    throw new Error('No users available. Create a user in admin frontend first.');
+  const user = await withCurrentUser((userId) =>
+    apiRequest<AdminUser>(`/admin/users/${userId}`),
+  );
+  const userId = user.id;
+  const login = user.name?.trim() || user.email?.trim() || userId;
+
+  if (login) {
+    localStorage.setItem(LOGIN_STORAGE_KEY, login);
+    localStorage.setItem(ROLE_STORAGE_KEY, 'user');
   }
 
-  const picked = users.find((u) => u.status === 'active')?.id ?? users[0].id;
-  cachedUserId = picked;
-  localStorage.setItem(USER_ID_STORAGE_KEY, picked);
-  return picked;
+  return login;
 }
 
 export async function getParsersForCurrentUser(): Promise<Parser[]> {
-  const userId = await resolveCurrentUserId();
+  return withCurrentUser(async (userId) => {
+    const [parsers, accessList] = await Promise.all([
+      apiRequest<AdminParser[]>('/admin/parsers'),
+      apiRequest<AdminUserAccess[]>(`/admin/users/${userId}/access`),
+    ]);
 
-  const [parsers, accessList] = await Promise.all([
-    apiRequest<AdminParser[]>('/admin/parsers'),
-    apiRequest<AdminUserAccess[]>(`/admin/users/${userId}/access`),
-  ]);
+    const allowed = new Map(accessList.map((a) => [a.parserId, a.hasAccess]));
 
-  const allowed = new Map(accessList.map((a) => [a.parserId, a.hasAccess]));
-
-  return parsers
-    .filter((parser) => allowed.get(parser.id))
-    .map((parser) => ({
-      id: parser.id,
-      name: parser.name,
-      type: parser.category,
-      description: parser.description,
-      icon: parser.icon,
-      supportedFormats: parser.supportedFormats.map((format) => toFormat(format)),
-    }));
+    return parsers
+      .filter((parser) => allowed.get(parser.id))
+      .map((parser) => ({
+        id: parser.id,
+        name: parser.name,
+        type: parser.category,
+        description: parser.description,
+        icon: parser.icon,
+        supportedFormats: parser.supportedFormats.map((format) => toFormat(format)),
+      }));
+  });
 }
 
 export async function getUserHistory(): Promise<HistoryEntry[]> {
-  const userId = await resolveCurrentUserId();
-  const history = await apiRequest<AdminHistory[]>(`/admin/users/${userId}/history`);
+  return withCurrentUser(async (userId) => {
+    const history = await apiRequest<AdminHistory[]>(`/admin/users/${userId}/history`);
 
-  return history
-    .map((item) => ({
-      id: item.id,
-      parserId: item.parserId,
-      parser: item.parserName,
-      status: toStatus(item.status),
-      format: toFormat(item.exportFormat),
-      count: item.rowsCount,
-      fileSize: item.fileSize,
-      date: formatDate(item.startedAt),
-      time: formatTime(item.startedAt),
-      startedAt: item.startedAt,
-      completedAt: item.completedAt,
-      progress: item.status === 'in_progress' ? 50 : undefined,
-      error: item.errorMessage,
-      canDownload: item.status === 'success',
-    }))
-    .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime());
+    return history
+      .map((item) => ({
+        id: item.id,
+        parserId: item.parserId,
+        parser: item.parserName,
+        status: toStatus(item.status),
+        format: toFormat(item.exportFormat),
+        count: item.rowsCount,
+        fileSize: item.fileSize,
+        date: formatDate(item.startedAt),
+        time: formatTime(item.startedAt),
+        startedAt: item.startedAt,
+        completedAt: item.completedAt,
+        progress: item.status === 'in_progress' ? 50 : undefined,
+        error: item.errorMessage,
+        canDownload: item.status === 'success',
+      }))
+      .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime());
+  });
 }
 
 export async function getDashboardData(): Promise<{
@@ -234,15 +348,15 @@ export async function runParserForCurrentUser(
   parserId: string,
   format: ExportFormat,
 ): Promise<void> {
-  const userId = await resolveCurrentUserId();
-
-  await apiRequest(`/admin/parsers/${parserId}/run`, {
-    method: 'POST',
-    body: {
-      userId,
-      region: 'all',
-      format: toBackendFormat(format),
-    },
+  await withCurrentUser(async (userId) => {
+    await apiRequest(`/admin/parsers/${parserId}/run`, {
+      method: 'POST',
+      body: {
+        userId,
+        region: 'all',
+        format: toBackendFormat(format),
+      },
+    });
   });
 }
 
@@ -298,14 +412,16 @@ export async function downloadRunFile(historyId: string): Promise<void> {
 }
 
 export async function getApiInfoForCurrentUser(): Promise<ApiInfo> {
-  const userId = await resolveCurrentUserId();
-  return apiRequest<ApiInfo>(`/admin/users/${userId}/api-info`);
+  return withCurrentUser((userId) =>
+    apiRequest<ApiInfo>(`/admin/users/${userId}/api-info`),
+  );
 }
 
 export async function generateApiTokenForCurrentUser(): Promise<string> {
-  const userId = await resolveCurrentUserId();
-  const result = await apiRequest<{ token: string }>(`/admin/users/${userId}/api-token`, {
-    method: 'POST',
+  return withCurrentUser(async (userId) => {
+    const result = await apiRequest<{ token: string }>(`/admin/users/${userId}/api-token`, {
+      method: 'POST',
+    });
+    return result.token;
   });
-  return result.token;
 }

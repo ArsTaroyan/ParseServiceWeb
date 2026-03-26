@@ -12,6 +12,7 @@ interface ParserState {
 }
 
 const loading = ref(true)
+const error = ref<string | null>(null)
 const parsers = ref<Parser[]>([])
 const parserStates = ref<Record<string, ParserState>>({})
 const activeRunByParser = ref<Record<string, string>>({})
@@ -21,36 +22,45 @@ const { parsingText } = useParsingText()
 let refreshTimer: ReturnType<typeof setInterval> | null = null
 
 async function loadParsersData() {
-  const [loadedParsers, history] = await Promise.all([
-    getParsersForCurrentUser(),
-    getUserHistory(),
-  ])
+  try {
+    const [loadedParsers, history] = await Promise.all([
+      getParsersForCurrentUser(),
+      getUserHistory(),
+    ])
 
-  parsers.value = loadedParsers
+    parsers.value = loadedParsers
 
-  const nextStates: Record<string, ParserState> = {}
-  const nextActiveMap: Record<string, string> = {}
+    const nextStates: Record<string, ParserState> = {}
+    const nextActiveMap: Record<string, string> = {}
 
-  for (const parser of loadedParsers) {
-    const activeRun = history.find(
-      (entry) => entry.parserId === parser.id && entry.status === 'PROCESSING',
-    )
+    for (const parser of loadedParsers) {
+      const activeRun = history.find(
+        (entry) => entry.parserId === parser.id && entry.status === 'PROCESSING',
+      )
 
-    if (activeRun) {
-      nextStates[parser.id] = {
-        status: 'processing',
-        progress: activeRun.progress ?? 50,
-        format: activeRun.format,
+      if (activeRun) {
+        nextStates[parser.id] = {
+          status: 'processing',
+          progress: activeRun.progress ?? 50,
+          format: activeRun.format,
+        }
+        nextActiveMap[parser.id] = activeRun.id
+      } else {
+        nextStates[parser.id] = { status: 'idle', progress: 0 }
       }
-      nextActiveMap[parser.id] = activeRun.id
-    } else {
-      nextStates[parser.id] = { status: 'idle', progress: 0 }
     }
-  }
 
-  parserStates.value = nextStates
-  activeRunByParser.value = nextActiveMap
-  loading.value = false
+    parserStates.value = nextStates
+    activeRunByParser.value = nextActiveMap
+    error.value = null
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : 'Не удалось загрузить парсеры'
+    parsers.value = []
+    parserStates.value = {}
+    activeRunByParser.value = {}
+  } finally {
+    loading.value = false
+  }
 }
 
 onMounted(() => {
@@ -80,16 +90,24 @@ async function startParsing(format: ExportFormat) {
 
   const parserId = modalParser.value.id
   closeModal()
-  await runParserForCurrentUser(parserId, format)
-  await loadParsersData()
+  try {
+    await runParserForCurrentUser(parserId, format)
+    await loadParsersData()
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : 'Не удалось запустить парсер'
+  }
 }
 
 async function stopParsing(parserId: string) {
   const runId = activeRunByParser.value[parserId]
   if (!runId) return
 
-  await stopRun(runId)
-  await loadParsersData()
+  try {
+    await stopRun(runId)
+    await loadParsersData()
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : 'Не удалось остановить запуск'
+  }
 }
 </script>
 
@@ -109,6 +127,18 @@ async function stopParsing(parserId: string) {
         </div>
         <div class="skeleton skeleton--text"></div>
         <div class="skeleton skeleton--text" style="width: 70%;"></div>
+      </div>
+    </div>
+
+    <div v-else-if="error" class="card">
+      <div class="card__body" style="display: grid; gap: 12px;">
+        <div style="color: var(--status-failed);">{{ error }}</div>
+        <div>
+          <button class="btn btn--outline btn--sm" @click="loadParsersData">
+            <i class="pi pi-refresh"></i>
+            Повторить
+          </button>
+        </div>
       </div>
     </div>
 

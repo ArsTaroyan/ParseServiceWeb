@@ -7,12 +7,22 @@ import { downloadRunFile, getUserHistory, repeatRun, stopRun } from '../api/user
 import type { HistoryEntry } from '../types'
 
 const loading = ref(true)
+const error = ref<string | null>(null)
 const history = ref<HistoryEntry[]>([])
 const { parsingText } = useParsingText()
 
 async function loadHistory() {
-  history.value = await getUserHistory()
-  loading.value = false
+  loading.value = true
+  error.value = null
+
+  try {
+    history.value = await getUserHistory()
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : 'Не удалось загрузить историю'
+    history.value = []
+  } finally {
+    loading.value = false
+  }
 }
 
 onMounted(() => {
@@ -20,17 +30,29 @@ onMounted(() => {
 })
 
 async function downloadFile(entry: HistoryEntry) {
-  await downloadRunFile(entry.id)
+  try {
+    await downloadRunFile(entry.id)
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : 'Не удалось скачать файл'
+  }
 }
 
 async function repeatParsing(entry: HistoryEntry) {
-  await repeatRun(entry.id)
-  await loadHistory()
+  try {
+    await repeatRun(entry.id)
+    await loadHistory()
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : 'Не удалось повторить запуск'
+  }
 }
 
 async function stopParsing(entry: HistoryEntry) {
-  await stopRun(entry.id)
-  await loadHistory()
+  try {
+    await stopRun(entry.id)
+    await loadHistory()
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : 'Не удалось остановить запуск'
+  }
 }
 </script>
 
@@ -49,6 +71,18 @@ async function stopParsing(entry: HistoryEntry) {
           <div class="skeleton" style="width: 120px; height: 16px;"></div>
           <div class="skeleton" style="width: 80px; height: 16px;"></div>
           <div class="skeleton" style="flex:1; height: 16px;"></div>
+        </div>
+      </div>
+    </div>
+
+    <div v-else-if="error" class="card">
+      <div class="card__body" style="display: grid; gap: 12px;">
+        <div style="color: var(--status-failed);">{{ error }}</div>
+        <div>
+          <button class="btn btn--outline btn--sm" @click="loadHistory">
+            <i class="pi pi-refresh"></i>
+            Повторить
+          </button>
         </div>
       </div>
     </div>
