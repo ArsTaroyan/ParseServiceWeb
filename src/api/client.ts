@@ -1,20 +1,165 @@
-const API_BASE_URL =
-  (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ||
-  'http://localhost:3000';
-
-type JsonBody = Record<string, unknown> | undefined;
+const API_BASE_URL = 'http://192.168.5.9:3000/api/v1';
+const ACCESS_TOKEN_KEY = 'parse_service_access_token';
+const REFRESH_TOKEN_KEY = 'parse_service_refresh_token';
+const API_TOKEN_KEY = 'parse_service_api_token';
+const REFRESH_PATH = '/auth/refresh';
 
 interface RequestOptions extends Omit<RequestInit, 'body'> {
-  body?: JsonBody;
+  body?: unknown;
+  skipAuth?: boolean;
+  _retry?: boolean;
 }
 
-export async function apiRequest<T>(
+interface RefreshResponse {
+  accessToken?: string;
+  refreshToken?: string;
+  access_token?: string;
+  refresh_token?: string;
+}
+
+let refreshPromise: Promise<string> | null = null;
+
+const DEV_SEED_REFRESH_TOKEN =
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjEzLCJpYXQiOjE3NzUwNDgyOTksImV4cCI6MTc3NTY1MzA5OX0.jjM6-7_ov8S5z86IhogvHAE4P0C-S_L1StEDvweu1pQ';
+
+if (typeof window !== 'undefined' && !localStorage.getItem(REFRESH_TOKEN_KEY)) {
+  localStorage.setItem(REFRESH_TOKEN_KEY, DEV_SEED_REFRESH_TOKEN);
+}
+
+function isRefreshPath(path: string): boolean {
+  return path === REFRESH_PATH;
+}
+
+function buildRequestUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) {
+    return path;
+  }
+  return `${API_BASE_URL}${path}`;
+}
+
+function normalizeTokenString(token: string): string | null {
+  const trimmed = token.trim().replace(/^["']|["']$/g, '');
+  if (!trimmed) return null;
+
+  const normalized = trimmed.replace(/^Bearer\s+/i, '').trim();
+  return normalized || null;
+}
+
+function getStorages(): Storage[] {
+  if (typeof window === 'undefined') return [];
+  return [window.localStorage, window.sessionStorage];
+}
+
+function getStorageValue(key: string): string | null {
+  for (const storage of getStorages()) {
+    try {
+      const value = storage.getItem(key);
+      if (value) return value;
+    } catch {
+      // ignore storage read errors
+    }
+  }
+  return null;
+}
+
+function setStorageValue(key: string, value: string): void {
+  for (const storage of getStorages()) {
+    try {
+      storage.setItem(key, value);
+      return;
+    } catch {
+      // try next storage
+    }
+  }
+}
+
+function removeStorageValue(key: string): void {
+  for (const storage of getStorages()) {
+    try {
+      storage.removeItem(key);
+    } catch {
+      // ignore storage cleanup errors
+    }
+  }
+}
+
+function getStoredAccessToken(): string | null {
+  const rawValue = getStorageValue(ACCESS_TOKEN_KEY);
+  return rawValue ? normalizeTokenString(rawValue) : null;
+}
+
+function getStoredRefreshToken(): string | null {
+  const rawValue = getStorageValue(REFRESH_TOKEN_KEY);
+  return rawValue ? normalizeTokenString(rawValue) : null;
+}
+
+function getStoredApiToken(): string | null {
+  const rawValue = getStorageValue(API_TOKEN_KEY);
+  return rawValue ? normalizeTokenString(rawValue) : null;
+}
+
+export function getAuthToken(): string | null {
+  return getStoredAccessToken() ?? getStoredApiToken();
+}
+
+export function setAuthTokens(accessToken: string, refreshToken?: string): void {
+  const normalizedAccessToken = normalizeTokenString(accessToken);
+  if (normalizedAccessToken) {
+    setStorageValue(ACCESS_TOKEN_KEY, normalizedAccessToken);
+  }
+
+  if (refreshToken !== undefined) {
+    const normalizedRefreshToken = normalizeTokenString(refreshToken);
+    if (normalizedRefreshToken) {
+      setStorageValue(REFRESH_TOKEN_KEY, normalizedRefreshToken);
+    }
+  }
+}
+
+export function setApiToken(token: string): void {
+  const normalizedApiToken = normalizeTokenString(token);
+  if (!normalizedApiToken) return;
+  setStorageValue(API_TOKEN_KEY, normalizedApiToken);
+}
+
+export function clearAuthTokens(): void {
+  removeStorageValue(ACCESS_TOKEN_KEY);
+  removeStorageValue(REFRESH_TOKEN_KEY);
+}
+
+async function getResponseErrorMessage(response: Response): Promise<string> {
+  try {
+    const payload = await response.clone().json();
+    if (typeof payload?.message === 'string' && payload.message.trim()) {
+      return payload.message;
+    }
+    if (Array.isArray(payload?.message) && payload.message.length) {
+      return String(payload.message[0]);
+    }
+  } catch {
+    // fallback to plain text
+  }
+
+  const text = await response.text().catch(() => '');
+  return text || `Request failed with status ${response.status}`;
+}
+
+async function requestWithPreparedOptions(
   path: string,
   options: RequestOptions = {},
-): Promise<T> {
+): Promise<Response> {
   const method = (options.method ?? 'GET').toUpperCase();
   const headers = new Headers(options.headers);
   headers.set('Accept', 'application/json');
+
+  const shouldAttachAuth =
+    !options.skipAuth && !isRefreshPath(path) && !headers.has('Authorization');
+  if (shouldAttachAuth) {
+    const tokenForRequest = getAuthToken();
+    if (tokenForRequest) {
+      headers.set('Authorization', `Bearer ${tokenForRequest}`);
+    }
+  }
 
   let body: BodyInit | undefined;
   if (options.body !== undefined) {
@@ -22,23 +167,138 @@ export async function apiRequest<T>(
     body = JSON.stringify(options.body);
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
-    cache: method === 'GET' ? 'no-store' : options.cache,
+  const { body: _body, skipAuth: _skipAuth, _retry: _retry, ...fetchOptions } = options;
+
+  return fetch(buildRequestUrl(path), {
+    ...fetchOptions,
+    cache: method === 'GET' ? 'no-store' : fetchOptions.cache,
     headers,
     body,
   });
+}
+
+function extractRefreshTokens(payload: unknown): {
+  accessToken: string | null;
+  refreshToken: string | null;
+} {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return { accessToken: null, refreshToken: null };
+  }
+
+  const record = payload as Record<string, unknown>;
+  const source =
+    record.data && typeof record.data === 'object' && !Array.isArray(record.data)
+      ? (record.data as Record<string, unknown>)
+      : record;
+
+  const accessTokenRaw =
+    typeof source.accessToken === 'string'
+      ? source.accessToken
+      : typeof source.access_token === 'string'
+        ? source.access_token
+        : null;
+
+  const refreshTokenRaw =
+    typeof source.refreshToken === 'string'
+      ? source.refreshToken
+      : typeof source.refresh_token === 'string'
+        ? source.refresh_token
+        : null;
+
+  return {
+    accessToken: accessTokenRaw ? normalizeTokenString(accessTokenRaw) : null,
+    refreshToken: refreshTokenRaw ? normalizeTokenString(refreshTokenRaw) : null,
+  };
+}
+
+async function refreshAccessToken(): Promise<string> {
+  if (refreshPromise) return refreshPromise;
+
+  refreshPromise = (async () => {
+    const refreshToken = getStoredRefreshToken();
+    if (!refreshToken) {
+      throw new Error('Refresh token is missing');
+    }
+
+    const response = await requestWithPreparedOptions(REFRESH_PATH, {
+      method: 'POST',
+      skipAuth: true,
+      body: { refreshToken },
+    });
+
+    if (!response.ok) {
+      clearAuthTokens();
+      throw new Error(`Refresh failed: ${await getResponseErrorMessage(response)}`);
+    }
+
+    let payload: RefreshResponse | null = null;
+    try {
+      payload = (await response.json()) as RefreshResponse;
+    } catch {
+      clearAuthTokens();
+      throw new Error('Refresh failed: invalid JSON response');
+    }
+
+    const extracted = extractRefreshTokens(payload);
+    if (!extracted.accessToken) {
+      clearAuthTokens();
+      throw new Error('Refresh failed: accessToken is missing in response');
+    }
+
+    setAuthTokens(extracted.accessToken, extracted.refreshToken ?? refreshToken);
+    return extracted.accessToken;
+  })();
+
+  try {
+    return await refreshPromise;
+  } finally {
+    refreshPromise = null;
+  }
+}
+
+export async function apiRequest<T>(
+  path: string,
+  options: RequestOptions = {},
+): Promise<T> {
+  const isRefresh = isRefreshPath(path);
+  let response = await requestWithPreparedOptions(path, {
+    ...options,
+    skipAuth: options.skipAuth || isRefresh,
+  });
+
+  const shouldTryRefresh =
+    response.status === 401 &&
+    !isRefresh &&
+    !options.skipAuth &&
+    !options._retry;
+
+  if (shouldTryRefresh) {
+    await refreshAccessToken();
+    response = await requestWithPreparedOptions(path, {
+      ...options,
+      _retry: true,
+    });
+  }
 
   if (!response.ok) {
-    const message = await response.text().catch(() => 'Request failed');
-    throw new Error(message || `Request failed with status ${response.status}`);
+    throw new Error(await getResponseErrorMessage(response));
   }
 
   if (response.status === 204) {
     return undefined as T;
   }
 
-  return (await response.json()) as T;
+  const contentLength = response.headers.get('content-length');
+  if (contentLength === '0') {
+    return undefined as T;
+  }
+
+  const rawBody = await response.text().catch(() => '');
+  if (!rawBody.trim()) {
+    return undefined as T;
+  }
+
+  return JSON.parse(rawBody) as T;
 }
 
 export function buildApiUrl(path: string): string {

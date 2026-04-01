@@ -3,6 +3,7 @@ import { onMounted, onUnmounted, ref } from 'vue'
 import RunParserModal from '../components/modals/RunParserModal.vue'
 import { useParsingText } from '../composables/useParsingText'
 import { getParsersForCurrentUser, getUserHistory, runParserForCurrentUser, stopRun } from '../api/user'
+import { canUseParserFromToken, getAccessTokenContext } from '../auth/accessToken'
 import type { ExportFormat, Parser } from '../types'
 
 interface ParserState {
@@ -18,11 +19,44 @@ const parserStates = ref<Record<string, ParserState>>({})
 const activeRunByParser = ref<Record<string, string>>({})
 const modalParser = ref<Parser | null>(null)
 const modalOpen = ref(false)
+const allowedParserIdsFromToken = ref<Set<string> | null>(null)
 const { parsingText } = useParsingText()
 let refreshTimer: ReturnType<typeof setInterval> | null = null
 
+function syncTokenAccess() {
+  const tokenContext = getAccessTokenContext()
+  allowedParserIdsFromToken.value = tokenContext.allowedParserIds
+
+  if (tokenContext.displayName) {
+    localStorage.setItem('parse_service_login', tokenContext.displayName)
+  }
+}
+
+function canDownloadParser(parser: Parser): boolean {
+  if (parser.isActive === false) {
+    return false
+  }
+
+  return canUseParserFromToken(
+    parser.id,
+    allowedParserIdsFromToken.value,
+  )
+}
+
+function parserActionLabel(parser: Parser): string {
+  if (parser.isActive === false) return 'Недоступен'
+  if (!canDownloadParser(parser)) return 'Нет доступа'
+  return 'Скачать'
+}
+
+function parserActionIcon(parser: Parser): string {
+  return canDownloadParser(parser) ? 'pi-play' : 'pi-lock'
+}
+
 async function loadParsersData() {
   try {
+    syncTokenAccess()
+
     const [loadedParsers, history] = await Promise.all([
       getParsersForCurrentUser(),
       getUserHistory(),
@@ -76,6 +110,10 @@ onUnmounted(() => {
 })
 
 function openModal(parser: Parser) {
+  if (!canDownloadParser(parser)) {
+    return
+  }
+
   modalParser.value = parser
   modalOpen.value = true
 }
@@ -147,11 +185,14 @@ async function stopParsing(parserId: string) {
         v-for="parser in parsers"
         :key="parser.id"
         class="parser-card"
+        :class="{ 'parser-card--inactive': !canDownloadParser(parser) }"
       >
         <div class="parser-card__header">
           <div class="parser-card__info">
             <div class="parser-card__name">{{ parser.name }}</div>
-            <div class="parser-card__type">{{ parser.type }}</div>
+            <div class="parser-card__meta">
+              <span class="parser-card__type">{{ parser.category || parser.type }}</span>
+            </div>
           </div>
         </div>
 
@@ -184,10 +225,27 @@ async function stopParsing(parserId: string) {
           </template>
 
           <template v-else>
-            <span></span>
-            <button class="btn btn--primary btn--sm" @click="openModal(parser)">
-              <i class="pi pi-play"></i>
-              Запустить
+            <span
+              v-if="parser.isActive === false"
+              class="parser-card__inactive-label"
+            >
+              Неактивен
+            </span>
+            <span
+              v-else-if="!canDownloadParser(parser)"
+              class="parser-card__inactive-label"
+            >
+              Нет доступа
+            </span>
+            <span v-else></span>
+            <button
+              class="btn btn--primary btn--sm"
+              :class="{ 'btn--disabled': !canDownloadParser(parser) }"
+              :disabled="!canDownloadParser(parser)"
+              @click="openModal(parser)"
+            >
+              <i :class="['pi', parserActionIcon(parser)]"></i>
+              {{ parserActionLabel(parser) }}
             </button>
           </template>
         </div>
@@ -211,6 +269,32 @@ async function stopParsing(parserId: string) {
 .parsing-text-fixed {
   display: inline-block;
   width: 11ch;
+}
+
+.parser-card--inactive {
+  opacity: 0.82;
+}
+
+.parser-card__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.parser-card__inactive-label {
+  font-size: 11px;
+  color: var(--status-processing);
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.btn--disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
 }
 
 @keyframes pulse-dot-anim {

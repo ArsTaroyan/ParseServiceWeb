@@ -12,6 +12,8 @@ const stats = ref<DashboardStats>({
   totalRuns: 0,
   success: 0,
   failed: 0,
+  pending: 0,
+  processing: 0,
   filesDownloaded: 0,
 })
 const popular = ref<PopularParser[]>([])
@@ -35,6 +37,8 @@ async function loadDashboard() {
       totalRuns: 0,
       success: 0,
       failed: 0,
+      pending: 0,
+      processing: 0,
       filesDownloaded: 0,
     }
     popular.value = []
@@ -75,6 +79,8 @@ const statCards = [
   { label: 'Всего запусков', icon: 'pi-bolt', color: 'blue', key: 'totalRuns' as const },
   { label: 'Успешные', icon: 'pi-check-circle', color: 'green', key: 'success' as const },
   { label: 'Ошибки', icon: 'pi-exclamation-triangle', color: 'red', key: 'failed' as const },
+  { label: 'В очереди', icon: 'pi-clock', color: 'yellow', key: 'pending' as const },
+  { label: 'В процессе', icon: 'pi-spin pi-spinner', color: 'blue', key: 'processing' as const },
   { label: 'Скачано файлов', icon: 'pi-download', color: 'yellow', key: 'filesDownloaded' as const },
 ]
 </script>
@@ -88,7 +94,7 @@ const statCards = [
     </div>
 
     <div v-if="loading" class="stats-grid mb-24">
-      <div v-for="i in 4" :key="i" class="stat-card">
+      <div v-for="i in statCards.length" :key="i" class="stat-card">
         <div class="skeleton skeleton--title" style="width: 40%; height: 20px;"></div>
         <div class="skeleton skeleton--text" style="width: 60%; height: 32px; margin-top: 12px;"></div>
       </div>
@@ -157,6 +163,9 @@ const statCards = [
                 ></div>
               </div>
               <span class="popular-bar__count">{{ p.runs }}</span>
+              <span class="font-mono text-tertiary" style="font-size: 11px; min-width: 132px; text-align: right;">
+                Усп: {{ p.success ?? 0 }} | Ош: {{ p.failed ?? 0 }}
+              </span>
             </div>
           </div>
         </div>

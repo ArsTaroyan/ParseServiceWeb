@@ -1,7 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
 const router = createRouter({
-  history: createWebHistory(),
+  history: createWebHistory('/user'),
   routes: [
     {
       path: '/',
@@ -21,11 +21,6 @@ const router = createRouter({
       path: '/history',
       name: 'History',
       component: () => import('./views/HistoryView.vue'),
-    },
-    {
-      path: '/downloads',
-      name: 'Downloads',
-      component: () => import('./views/DownloadsView.vue'),
     },
     {
       path: '/api',

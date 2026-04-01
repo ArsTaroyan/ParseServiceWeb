@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { resolveCurrentUserLogin } from '../../api/user'
+import { getAccessTokenContext } from '../../auth/accessToken'
 
 const route = useRoute()
 const accountLogin = ref('user')
@@ -14,7 +15,6 @@ const navItems = [
   { path: '/dashboard', label: 'Панель управления', icon: 'pi-th-large' },
   { path: '/parsers', label: 'Парсеры', icon: 'pi-play-circle' },
   { path: '/history', label: 'История', icon: 'pi-history' },
-  { path: '/downloads', label: 'Загрузки', icon: 'pi-download' },
   { path: '/api', label: 'API', icon: 'pi-code' },
 ]
 
@@ -23,6 +23,13 @@ function handleNavClick() {
 }
 
 async function loadCurrentLogin() {
+  const tokenName = getAccessTokenContext().displayName
+  if (tokenName) {
+    accountLogin.value = tokenName
+    localStorage.setItem('parse_service_login', tokenName)
+    return
+  }
+
   const role = localStorage.getItem('parse_service_role')?.trim().toLowerCase()
   const storedLogin = localStorage.getItem('parse_service_login')?.trim()
 

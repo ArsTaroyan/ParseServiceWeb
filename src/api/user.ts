@@ -9,7 +9,7 @@ import type {
   ParserStatus,
   PopularParser,
 } from '../types';
-import { apiRequest, buildApiUrl } from './client';
+import { apiRequest, buildApiUrl, getAuthToken, setApiToken } from './client';
 
 interface AdminUser {
   id: string;
@@ -18,32 +18,102 @@ interface AdminUser {
   status: 'active' | 'blocked';
 }
 
-interface AdminParser {
-  id: string;
-  name: string;
-  description: string;
-  category: string;
-  icon?: string;
-  supportedFormats: Array<'json' | 'csv' | 'xlsx' | 'xml'>;
-}
+type BackendFormat = 'json' | 'csv' | 'xlsx' | 'xml';
+type BackendHistoryStatus =
+  | 'success'
+  | 'failed'
+  | 'in_progress'
+  | 'processing'
+  | 'pending'
+  | 'cancelled';
 
-interface AdminUserAccess {
-  parserId: string;
-  hasAccess: boolean;
-}
-
-interface AdminHistory {
-  id: string;
-  parserId: string;
+interface UserDownloadsHistoryItem {
+  id: number | string;
+  userId?: number | string;
+  parserId: number | string;
   parserName: string;
-  status: 'success' | 'failed' | 'in_progress' | 'cancelled';
-  exportFormat: 'json' | 'csv' | 'xlsx' | 'xml';
-  rowsCount?: number;
-  fileSize?: number;
-  startedAt: string;
-  completedAt?: string;
-  duration?: number;
-  errorMessage?: string;
+  parserPrefix?: string;
+  format: BackendFormat;
+  status: BackendHistoryStatus;
+  errorMessage?: string | null;
+  fileName?: string | null;
+  contentType?: string | null;
+  fileSizeBytes?: string | number | null;
+  fileSize?: string | null;
+  downloadedAt?: string | null;
+  createdAt: string;
+}
+
+interface UserDownloadsHistoryMeta {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+  status?: string | null;
+  format?: string | null;
+  parserId?: string | number | null;
+}
+
+interface UserDownloadsHistoryResponse {
+  items: UserDownloadsHistoryItem[];
+  meta: UserDownloadsHistoryMeta;
+}
+
+export interface UserHistoryPage {
+  items: HistoryEntry[];
+  meta: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+}
+
+interface UserDownloadsSummaryResponse {
+  summary: {
+    totalRequests: number;
+    successRequests: number;
+    failedRequests: number;
+    pendingRequests: number;
+    processingRequests: number;
+  };
+  parsers: Array<{
+    parserId: number | string;
+    parserName: string;
+    parserPrefix?: string;
+    callsCount: number;
+    successCount: number;
+    failedCount: number;
+  }>;
+}
+
+interface HistoryQuery {
+  page?: number;
+  limit?: number;
+  status?: string;
+  format?: string;
+  parserId?: number | string;
+}
+
+interface RawParser {
+  id?: string | number | null;
+  parserId?: string | number | null;
+  name?: string | null;
+  parserName?: string | null;
+  title?: string | null;
+  description?: string | null;
+  slug?: string | null;
+  parserPrefix?: string | null;
+  prefix?: string | null;
+  category?: string | null;
+  group?: string | null;
+  type?: string | null;
+  isActive?: boolean | null;
+  active?: boolean | null;
+  icon?: string | null;
+  supportedFormats?: unknown;
+  formats?: unknown;
+  exportFormats?: unknown;
 }
 
 let cachedUserId: string | null = null;
@@ -144,7 +214,14 @@ async function withCurrentUser<T>(
   }
 }
 
-function toFormat(value: AdminHistory['exportFormat'] | AdminParser['supportedFormats'][number]): ExportFormat {
+function toRecord(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return null;
+  }
+  return value as Record<string, unknown>;
+}
+
+function toFormat(value: BackendFormat): ExportFormat {
   switch (value) {
     case 'csv':
       return 'CSV';
@@ -155,6 +232,113 @@ function toFormat(value: AdminHistory['exportFormat'] | AdminParser['supportedFo
     default:
       return 'JSON';
   }
+}
+
+function normalizeParserFormats(value: unknown): ExportFormat[] {
+  const rawFormats = Array.isArray(value)
+    ? value.map((item) => String(item))
+    : typeof value === 'string'
+      ? value.split(/[,\s]+/)
+      : [];
+
+  const unique = new Set<ExportFormat>();
+  for (const rawFormat of rawFormats) {
+    const format = rawFormat.trim().toLowerCase();
+    if (format === 'json' || format === 'csv' || format === 'xlsx' || format === 'xml') {
+      unique.add(toFormat(format as BackendFormat));
+    }
+  }
+
+  return unique.size > 0 ? Array.from(unique) : [];
+}
+
+function isRawParser(value: unknown): value is RawParser {
+  return Boolean(value) && typeof value === 'object' && (
+    'id' in (value as Record<string, unknown>) ||
+    'parserId' in (value as Record<string, unknown>) ||
+    'name' in (value as Record<string, unknown>) ||
+    'parserName' in (value as Record<string, unknown>) ||
+    'parserPrefix' in (value as Record<string, unknown>) ||
+    'slug' in (value as Record<string, unknown>)
+  );
+}
+
+function extractParsers(payload: unknown): RawParser[] {
+  if (Array.isArray(payload)) {
+    return payload.filter(isRawParser);
+  }
+
+  const record = toRecord(payload);
+  if (!record) return [];
+
+  const keys = ['items', 'parsers', 'data', 'results', 'rows'] as const;
+
+  for (const key of keys) {
+    const value = record[key];
+    if (Array.isArray(value)) {
+      return value.filter(isRawParser);
+    }
+  }
+
+  for (const key of ['data', 'result'] as const) {
+    const nested = toRecord(record[key]);
+    if (!nested) continue;
+
+    for (const candidateKey of keys) {
+      const value = nested[candidateKey];
+      if (Array.isArray(value)) {
+        return value.filter(isRawParser);
+      }
+    }
+  }
+
+  if (isRawParser(record)) {
+    return [record];
+  }
+
+  return [];
+}
+
+function normalizeParser(raw: RawParser): Parser {
+  const resolvedId = String(raw.id ?? raw.parserId ?? raw.slug ?? raw.parserPrefix ?? '');
+  const resolvedName =
+    raw.name?.trim() ||
+    raw.parserName?.trim() ||
+    raw.title?.trim() ||
+    raw.parserPrefix?.trim() ||
+    raw.slug?.trim() ||
+    `parser-${resolvedId || 'unknown'}`;
+
+  const resolvedCategory =
+    raw.category?.trim() ||
+    raw.group?.trim() ||
+    raw.type?.trim() ||
+    'Общее';
+  const resolvedParserPrefix =
+    raw.parserPrefix?.trim() ||
+    raw.prefix?.trim() ||
+    raw.slug?.trim() ||
+    resolvedId;
+  const resolvedIsActive =
+    typeof raw.isActive === 'boolean'
+      ? raw.isActive
+      : typeof raw.active === 'boolean'
+        ? raw.active
+        : true;
+
+  return {
+    id: resolvedId || resolvedName.toLowerCase().replace(/\s+/g, '_'),
+    name: resolvedName,
+    description: raw.description?.trim() || '',
+    type: resolvedCategory,
+    category: resolvedCategory,
+    parserPrefix: resolvedParserPrefix,
+    isActive: resolvedIsActive,
+    icon: raw.icon ?? undefined,
+    supportedFormats: normalizeParserFormats(
+      raw.supportedFormats ?? raw.formats ?? raw.exportFormats,
+    ),
+  };
 }
 
 function toBackendFormat(value: ExportFormat): 'json' | 'csv' | 'xlsx' | 'xml' {
@@ -170,13 +354,15 @@ function toBackendFormat(value: ExportFormat): 'json' | 'csv' | 'xlsx' | 'xml' {
   }
 }
 
-function toStatus(value: AdminHistory['status']): ParserStatus {
+function toStatus(value: BackendHistoryStatus): ParserStatus {
   switch (value) {
     case 'success':
       return 'SUCCESS';
     case 'failed':
       return 'FAILED';
     case 'in_progress':
+    case 'processing':
+    case 'pending':
       return 'PROCESSING';
     case 'cancelled':
       return 'CANCELLED';
@@ -201,9 +387,112 @@ function formatTime(iso: string): string {
   return `${hh}:${mm}:${ss}`;
 }
 
-function formatSizeMb(sizeMb: number | undefined): string {
-  if (!sizeMb || sizeMb <= 0) return '0 MB';
-  return `${sizeMb.toFixed(1)} MB`;
+function formatBytes(bytes: number | undefined): string {
+  if (!bytes || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(2)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function parseFileSizeBytes(value: string | number | null | undefined): number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value > 0 ? value : undefined;
+  }
+  if (typeof value === 'string') {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      return parsed;
+    }
+  }
+  return undefined;
+}
+
+function toPositiveInt(value: unknown, fallback: number): number {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return fallback;
+  const int = Math.trunc(parsed);
+  return int > 0 ? int : fallback;
+}
+
+function buildHistoryPath(query: HistoryQuery = {}): string {
+  const params = new URLSearchParams();
+  params.set('page', String(query.page ?? 1));
+  params.set('limit', String(query.limit ?? 10));
+
+  if (query.status) params.set('status', query.status);
+  if (query.format) params.set('format', query.format);
+  if (query.parserId !== undefined && query.parserId !== null) {
+    params.set('parserId', String(query.parserId));
+  }
+
+  return `/parsers/my-downloads/history?${params.toString()}`;
+}
+
+function mapHistoryItemToEntry(item: UserDownloadsHistoryItem): HistoryEntry {
+  const startedAt = item.createdAt || item.downloadedAt || new Date().toISOString();
+  const fileSizeBytes = parseFileSizeBytes(item.fileSizeBytes);
+
+  return {
+    id: String(item.id),
+    parserId: String(item.parserId),
+    parser: item.parserName,
+    status: toStatus(item.status),
+    format: toFormat(item.format),
+    fileSize: fileSizeBytes ? fileSizeBytes / (1024 * 1024) : undefined,
+    date: formatDate(startedAt),
+    time: formatTime(startedAt),
+    startedAt,
+    completedAt: item.downloadedAt ?? undefined,
+    progress: item.status === 'processing' || item.status === 'pending' ? 50 : undefined,
+    error: item.errorMessage ?? undefined,
+    canDownload: item.status === 'success',
+  };
+}
+
+async function fetchHistoryPage(query: HistoryQuery = {}): Promise<UserDownloadsHistoryResponse> {
+  return apiRequest<UserDownloadsHistoryResponse>(buildHistoryPath(query));
+}
+
+async function fetchAllHistory(query: Omit<HistoryQuery, 'page' | 'limit'> = {}): Promise<UserDownloadsHistoryItem[]> {
+  const limit = 100;
+  const allItems: UserDownloadsHistoryItem[] = [];
+
+  let page = 1;
+  let totalPages = 1;
+  do {
+    const response = await fetchHistoryPage({ ...query, page, limit });
+    allItems.push(...response.items);
+    totalPages = response.meta.totalPages || 1;
+    page += 1;
+  } while (page <= totalPages);
+
+  return allItems;
+}
+
+export async function getUserHistoryPage(
+  page = 1,
+  limit = 5,
+  options?: { status?: string },
+): Promise<UserHistoryPage> {
+  const response = await fetchHistoryPage({
+    page,
+    limit,
+    status: options?.status,
+  });
+  const normalizedPage = toPositiveInt(response.meta.page, page);
+  const normalizedLimit = toPositiveInt(response.meta.limit, limit);
+  const normalizedTotal = Math.max(0, Math.trunc(Number(response.meta.total) || 0));
+  const normalizedTotalPages = toPositiveInt(response.meta.totalPages, 1);
+
+  return {
+    items: response.items.map(mapHistoryItemToEntry),
+    meta: {
+      page: normalizedPage,
+      limit: normalizedLimit,
+      total: normalizedTotal,
+      totalPages: normalizedTotalPages,
+    },
+  };
 }
 
 export async function resolveCurrentUserId(options?: { forceRefresh?: boolean }): Promise<string> {
@@ -253,50 +542,17 @@ export async function resolveCurrentUserLogin(): Promise<string> {
 }
 
 export async function getParsersForCurrentUser(): Promise<Parser[]> {
-  return withCurrentUser(async (userId) => {
-    const [parsers, accessList] = await Promise.all([
-      apiRequest<AdminParser[]>('/admin/parsers'),
-      apiRequest<AdminUserAccess[]>(`/admin/users/${userId}/access`),
-    ]);
-
-    const allowed = new Map(accessList.map((a) => [a.parserId, a.hasAccess]));
-
-    return parsers
-      .filter((parser) => allowed.get(parser.id))
-      .map((parser) => ({
-        id: parser.id,
-        name: parser.name,
-        type: parser.category,
-        description: parser.description,
-        icon: parser.icon,
-        supportedFormats: parser.supportedFormats.map((format) => toFormat(format)),
-      }));
+  return apiRequest<unknown>('/parsers').then((payload) => {
+    return extractParsers(payload).map(normalizeParser);
   });
 }
 
 export async function getUserHistory(): Promise<HistoryEntry[]> {
-  return withCurrentUser(async (userId) => {
-    const history = await apiRequest<AdminHistory[]>(`/admin/users/${userId}/history`);
+  const allItems = await fetchAllHistory();
 
-    return history
-      .map((item) => ({
-        id: item.id,
-        parserId: item.parserId,
-        parser: item.parserName,
-        status: toStatus(item.status),
-        format: toFormat(item.exportFormat),
-        count: item.rowsCount,
-        fileSize: item.fileSize,
-        date: formatDate(item.startedAt),
-        time: formatTime(item.startedAt),
-        startedAt: item.startedAt,
-        completedAt: item.completedAt,
-        progress: item.status === 'in_progress' ? 50 : undefined,
-        error: item.errorMessage,
-        canDownload: item.status === 'success',
-      }))
-      .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime());
-  });
+  return allItems
+    .map(mapHistoryItemToEntry)
+    .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime());
 }
 
 export async function getDashboardData(): Promise<{
@@ -305,24 +561,27 @@ export async function getDashboardData(): Promise<{
   recentOps: HistoryEntry[];
   activeJob: ActiveJob | null;
 }> {
-  const history = await getUserHistory();
+  const [summaryResponse, historyResponse, activeResponse] = await Promise.all([
+    apiRequest<UserDownloadsSummaryResponse>('/parsers/my-downloads/summary'),
+    fetchHistoryPage({ page: 1, limit: 5 }),
+    fetchHistoryPage({ page: 1, limit: 1, status: 'processing' }),
+  ]);
 
-  const totalRuns = history.length;
-  const success = history.filter((h) => h.status === 'SUCCESS').length;
-  const failed = history.filter((h) => h.status === 'FAILED').length;
-  const filesDownloaded = history.filter((h) => h.canDownload).length;
+  const recentOps = historyResponse.items
+    .map(mapHistoryItemToEntry)
+    .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime());
 
-  const countsByParser = new Map<string, number>();
-  for (const item of history) {
-    countsByParser.set(item.parser, (countsByParser.get(item.parser) ?? 0) + 1);
-  }
+  const popular = [...summaryResponse.parsers]
+    .map((parser) => ({
+      name: parser.parserName,
+      runs: parser.callsCount,
+      success: parser.successCount,
+      failed: parser.failedCount,
+    }))
+    .sort((a, b) => b.runs - a.runs);
 
-  const popular = [...countsByParser.entries()]
-    .map(([name, runs]) => ({ name, runs }))
-    .sort((a, b) => b.runs - a.runs)
-    .slice(0, 5);
-
-  const activeItem = history.find((h) => h.status === 'PROCESSING') ?? null;
+  const activeItemRaw = activeResponse.items[0] ?? null;
+  const activeItem = activeItemRaw ? mapHistoryItemToEntry(activeItemRaw) : null;
 
   const activeJob: ActiveJob | null = activeItem
     ? {
@@ -337,9 +596,16 @@ export async function getDashboardData(): Promise<{
     : null;
 
   return {
-    stats: { totalRuns, success, failed, filesDownloaded },
+    stats: {
+      totalRuns: summaryResponse.summary.totalRequests,
+      success: summaryResponse.summary.successRequests,
+      failed: summaryResponse.summary.failedRequests,
+      pending: summaryResponse.summary.pendingRequests,
+      processing: summaryResponse.summary.processingRequests,
+      filesDownloaded: summaryResponse.summary.successRequests,
+    },
     popular,
-    recentOps: history.slice(0, 5),
+    recentOps,
     activeJob,
   };
 }
@@ -348,16 +614,48 @@ export async function runParserForCurrentUser(
   parserId: string,
   format: ExportFormat,
 ): Promise<void> {
-  await withCurrentUser(async (userId) => {
-    await apiRequest(`/admin/parsers/${parserId}/run`, {
-      method: 'POST',
-      body: {
-        userId,
-        region: 'all',
-        format: toBackendFormat(format),
-      },
-    });
+  const authToken = getAuthToken();
+  if (!authToken) {
+    throw new Error('Authorization token is missing');
+  }
+
+  const backendFormat = toBackendFormat(format);
+  const normalizedParserId = /^\d+$/.test(parserId) ? Number(parserId) : parserId;
+
+  const response = await fetch(buildApiUrl('/parsers/download'), {
+    method: 'POST',
+    headers: {
+      Accept: 'application/octet-stream',
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${authToken}`,
+    },
+    body: JSON.stringify({
+      parserId: normalizedParserId,
+      format: backendFormat,
+    }),
   });
+
+  if (!response.ok) {
+    const errorText = await response.text().catch(() => '');
+    throw new Error(errorText || `Failed to download parser result (${response.status})`);
+  }
+
+  const contentType = response.headers.get('content-type') || 'application/octet-stream';
+  const blobResponse = await response.blob();
+  const blob = new Blob([blobResponse], { type: contentType });
+
+  const disposition = response.headers.get('Content-Disposition') || '';
+  const match = disposition.match(/filename="?([^\"]+)"?/);
+  const filename = match?.[1] || `parser-${parserId}.${backendFormat}`;
+
+  const blobUrl = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = blobUrl;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(blobUrl);
 }
 
 export async function stopRun(runId: string): Promise<void> {
@@ -373,23 +671,32 @@ export async function repeatRun(runId: string): Promise<void> {
 }
 
 export async function getDownloadsForCurrentUser(): Promise<DownloadFile[]> {
-  const history = await getUserHistory();
+  const history = await fetchAllHistory({ status: 'success' });
 
   return history
-    .filter((entry) => entry.canDownload)
-    .map((entry) => ({
-      id: entry.id,
-      name: `${entry.parser.toLowerCase().replace(/\s+/g, '_')}_${entry.date.replace(/\./g, '-')}.${entry.format.toLowerCase()}`,
-      type: entry.format,
-      parser: entry.parser,
-      date: entry.date,
-      size: formatSizeMb(entry.fileSize),
-      historyId: entry.id,
-    }));
+    .map((item) => {
+      const fileSizeBytes = parseFileSizeBytes(item.fileSizeBytes);
+      const sourceDate = item.downloadedAt || item.createdAt;
+
+      return {
+        sourceDate,
+        id: String(item.id),
+        name:
+          item.fileName ||
+          `${item.parserName.toLowerCase().replace(/\s+/g, '_')}-${String(item.id)}.${item.format}`,
+        type: toFormat(item.format),
+        parser: item.parserName,
+        date: formatDate(sourceDate),
+        size: item.fileSize || formatBytes(fileSizeBytes),
+        historyId: String(item.id),
+      };
+    })
+    .sort((a, b) => new Date(b.sourceDate).getTime() - new Date(a.sourceDate).getTime())
+    .map(({ sourceDate: _sourceDate, ...file }) => file);
 }
 
 export async function downloadRunFile(historyId: string): Promise<void> {
-  const url = buildApiUrl(`/admin/history/${historyId}/download`);
+  const url = buildApiUrl(`/parsers/my-downloads/${historyId}/download`);
   const response = await fetch(url);
 
   if (!response.ok) {
@@ -412,16 +719,25 @@ export async function downloadRunFile(historyId: string): Promise<void> {
 }
 
 export async function getApiInfoForCurrentUser(): Promise<ApiInfo> {
-  return withCurrentUser((userId) =>
-    apiRequest<ApiInfo>(`/admin/users/${userId}/api-info`),
-  );
+  const token = await generateApiTokenForCurrentUser();
+  return {
+    token,
+    totalRequests: 0,
+    todayRequests: 0,
+    requestHistory: [],
+  };
 }
 
 export async function generateApiTokenForCurrentUser(): Promise<string> {
-  return withCurrentUser(async (userId) => {
-    const result = await apiRequest<{ token: string }>(`/admin/users/${userId}/api-token`, {
-      method: 'POST',
-    });
-    return result.token;
+  const result = await apiRequest<{ token?: string }>('/auth/api-token', {
+    method: 'POST',
   });
+
+  const token = result?.token;
+  if (!token) {
+    throw new Error('API token is missing in response');
+  }
+
+  setApiToken(token);
+  return token;
 }

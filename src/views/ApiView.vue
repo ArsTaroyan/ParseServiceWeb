@@ -157,6 +157,39 @@ function requestStatus(status: number): ParserStatus {
       <div class="card mb-24">
         <div class="card__header">
           <div>
+            <div class="card__title">Endpoint скачивания парсера</div>
+            <div class="card__subtitle">Что отправлять и что получать</div>
+          </div>
+        </div>
+        <div class="card__body" style="display: grid; gap: 14px;">
+          <div>
+            <div class="font-mono text-primary" style="font-size: 13px; margin-bottom: 6px;">
+              POST /api/v1/parsers/download
+            </div>
+            <pre class="token-display__value" style="white-space: pre-wrap; margin: 0;">Headers:
+Authorization: Bearer &lt;your_token&gt;
+Content-Type: application/json
+
+Body:
+{
+  "parserId": 1,
+  "format": "xlsx"
+}</pre>
+          </div>
+          <div>
+            <div class="font-mono text-primary" style="font-size: 13px; margin-bottom: 6px;">
+              Response
+            </div>
+            <pre class="token-display__value" style="white-space: pre-wrap; margin: 0;">200 OK
+Content-Type: application/octet-stream (или формат файла)
+Body: binary/blob файл для скачивания</pre>
+          </div>
+        </div>
+      </div>
+
+      <div class="card mb-24">
+        <div class="card__header">
+          <div>
             <div class="card__title">Использование API</div>
             <div class="card__subtitle">Статистика запросов</div>
           </div>

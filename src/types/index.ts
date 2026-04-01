@@ -11,6 +11,9 @@ export interface Parser {
   id: string;
   name: string;
   type: string;
+  parserPrefix?: string;
+  category?: string;
+  isActive?: boolean;
   description?: string;
   icon?: string;
   supportedFormats: ExportFormat[];
@@ -57,12 +60,16 @@ export interface DashboardStats {
   totalRuns: number;
   success: number;
   failed: number;
+  pending: number;
+  processing: number;
   filesDownloaded: number;
 }
 
 export interface PopularParser {
   name: string;
   runs: number;
+  success?: number;
+  failed?: number;
 }
 
 export interface ApiRequest {
