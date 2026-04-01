@@ -2,7 +2,12 @@
 import { onMounted, onUnmounted, ref } from 'vue'
 import RunParserModal from '../components/modals/RunParserModal.vue'
 import { useParsingText } from '../composables/useParsingText'
-import { getParsersForCurrentUser, getUserHistory, runParserForCurrentUser, stopRun } from '../api/user'
+import {
+  getParsersForCurrentUser,
+  getProcessingHistory,
+  runParserForCurrentUser,
+  stopRun,
+} from '../api/services'
 import { canUseParserFromToken, getAccessTokenContext } from '../auth/accessToken'
 import type { ExportFormat, Parser } from '../types'
 
@@ -57,9 +62,9 @@ async function loadParsersData() {
   try {
     syncTokenAccess()
 
-    const [loadedParsers, history] = await Promise.all([
+    const [loadedParsers, processingHistory] = await Promise.all([
       getParsersForCurrentUser(),
-      getUserHistory(),
+      getProcessingHistory(),
     ])
 
     parsers.value = loadedParsers
@@ -68,7 +73,7 @@ async function loadParsersData() {
     const nextActiveMap: Record<string, string> = {}
 
     for (const parser of loadedParsers) {
-      const activeRun = history.find(
+      const activeRun = processingHistory.find(
         (entry) => entry.parserId === parser.id && entry.status === 'PROCESSING',
       )
 

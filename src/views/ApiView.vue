@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import StatusBadge from '../components/common/StatusBadge.vue'
-import { generateApiTokenForCurrentUser, getApiInfoForCurrentUser } from '../api/user'
-import type { ApiInfo, ParserStatus } from '../types'
+import { generateApiTokenForCurrentUser, getApiInfoForCurrentUser } from '../api/services'
+import type { ApiInfo } from '../types'
 
 const loading = ref(true)
 const apiInfo = ref<ApiInfo | null>(null)
@@ -57,7 +56,6 @@ async function generateToken() {
     const token = await generateApiTokenForCurrentUser()
     apiInfo.value.token = token
     tokenVisible.value = true
-    await loadApiInfo()
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'Не удалось сгенерировать токен'
   } finally {
@@ -68,12 +66,6 @@ async function generateToken() {
 function maskToken(token: string): string {
   if (!token) return ''
   return token.slice(0, 12) + '•'.repeat(20) + token.slice(-4)
-}
-
-function requestStatus(status: number): ParserStatus {
-  if (status >= 200 && status < 300) return 'SUCCESS'
-  if (status < 200) return 'PROCESSING'
-  return 'FAILED'
 }
 </script>
 
@@ -214,49 +206,6 @@ Body: binary/blob файл для скачивания</pre>
         </div>
       </div>
 
-      <div class="card" v-if="apiInfo.requestHistory.length > 0">
-        <div class="card__header">
-          <div>
-            <div class="card__title">История запросов</div>
-            <div class="card__subtitle">Журнал обращений к вашему API токену</div>
-          </div>
-        </div>
-        <div style="padding: 0; overflow-x: auto;">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Endpoint</th>
-                <th>Метод</th>
-                <th>Статус</th>
-                <th>Дата</th>
-                <th>Время</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="req in apiInfo.requestHistory" :key="req.id">
-                <td data-label="Endpoint">
-                  <span class="font-mono text-primary" style="font-size: 13px;">{{ req.endpoint }}</span>
-                </td>
-                <td data-label="Метод">
-                  <span class="op-item__format">{{ req.method }}</span>
-                </td>
-                <td data-label="Статус">
-                  <StatusBadge
-                    :status="requestStatus(req.status)"
-                    :text="String(req.status)"
-                  />
-                </td>
-                <td data-label="Дата">
-                  <span style="font-size: 13px; color: var(--text-secondary);">{{ req.date }}</span>
-                </td>
-                <td data-label="Время">
-                  <span class="font-mono" style="font-size: 13px; color: var(--text-secondary);">{{ req.time }}</span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
     </template>
 
     <div v-else class="card">

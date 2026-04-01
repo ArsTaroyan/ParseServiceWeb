@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import StatusBadge from '../components/common/StatusBadge.vue'
 import { useParsingText } from '../composables/useParsingText'
-import { getDashboardData, stopRun } from '../api/user'
+import { getDashboardData, stopRun } from '../api/services'
 import type { ActiveJob, DashboardStats, HistoryEntry, PopularParser } from '../types'
 
 const loading = ref(true)

@@ -19,13 +19,6 @@ interface RefreshResponse {
 
 let refreshPromise: Promise<string> | null = null;
 
-const DEV_SEED_REFRESH_TOKEN =
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjEzLCJpYXQiOjE3NzUwNDgyOTksImV4cCI6MTc3NTY1MzA5OX0.jjM6-7_ov8S5z86IhogvHAE4P0C-S_L1StEDvweu1pQ';
-
-if (typeof window !== 'undefined' && !localStorage.getItem(REFRESH_TOKEN_KEY)) {
-  localStorage.setItem(REFRESH_TOKEN_KEY, DEV_SEED_REFRESH_TOKEN);
-}
-
 function isRefreshPath(path: string): boolean {
   return path === REFRESH_PATH;
 }
@@ -93,13 +86,13 @@ function getStoredRefreshToken(): string | null {
   return rawValue ? normalizeTokenString(rawValue) : null;
 }
 
-function getStoredApiToken(): string | null {
+export function getApiToken(): string | null {
   const rawValue = getStorageValue(API_TOKEN_KEY);
   return rawValue ? normalizeTokenString(rawValue) : null;
 }
 
 export function getAuthToken(): string | null {
-  return getStoredAccessToken() ?? getStoredApiToken();
+  return getStoredAccessToken() ?? getApiToken();
 }
 
 export function setAuthTokens(accessToken: string, refreshToken?: string): void {

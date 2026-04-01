@@ -3,7 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import StatusBadge from '../components/common/StatusBadge.vue'
 import CustomSelect from '../components/common/CustomSelect.vue'
 import { useParsingText } from '../composables/useParsingText'
-import { getUserHistoryPage } from '../api/user'
+import { getUserHistoryPage } from '../api/services'
 import type { HistoryEntry } from '../types'
 
 const ITEMS_PER_PAGE = 5

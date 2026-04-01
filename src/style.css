@@ -284,6 +284,12 @@ input, textarea, select {
   gap: 16px;
 }
 
+/* Dashboard: compact 6-card row on desktop */
+.dashboard .stats-grid {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+}
+
 .stat-card {
   background: var(--bg-card);
   border: 1px solid var(--border);
@@ -339,6 +345,27 @@ input, textarea, select {
 .stat-card__label {
   font-size: 13px;
   color: var(--text-secondary);
+}
+
+.dashboard .stat-card {
+  padding: 14px 12px;
+}
+
+.dashboard .stat-card__icon {
+  width: 34px;
+  height: 34px;
+  font-size: 15px;
+  margin-bottom: 10px;
+}
+
+.dashboard .stat-card__value {
+  font-size: 22px;
+  margin-bottom: 3px;
+}
+
+.dashboard .stat-card__label {
+  font-size: 12px;
+  line-height: 1.25;
 }
 
 /* ---------- BUTTONS ---------- */
@@ -1201,6 +1228,10 @@ input, textarea, select {
   .stats-grid {
     grid-template-columns: repeat(2, 1fr);
   }
+
+  .dashboard .stats-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 /* Tablet landscape / small laptop (<=1024px) */
@@ -1369,6 +1400,11 @@ input, textarea, select {
     gap: 10px;
   }
 
+  .dashboard .stats-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
   .stat-card {
     padding: 14px;
   }
@@ -1526,6 +1562,10 @@ input, textarea, select {
   .stats-grid {
     grid-template-columns: 1fr;
     gap: 8px;
+  }
+
+  .dashboard .stats-grid {
+    grid-template-columns: 1fr;
   }
 
   .stat-card__value {

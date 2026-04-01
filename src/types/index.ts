@@ -46,16 +46,6 @@ export interface HistoryEntry {
   canDownload: boolean;
 }
 
-export interface DownloadFile {
-  id: string;
-  name: string;
-  type: ExportFormat;
-  parser: string;
-  date: string;
-  size: string;
-  historyId: string;
-}
-
 export interface DashboardStats {
   totalRuns: number;
   success: number;
@@ -72,18 +62,8 @@ export interface PopularParser {
   failed?: number;
 }
 
-export interface ApiRequest {
-  id: number;
-  endpoint: string;
-  method: string;
-  status: number;
-  date: string;
-  time: string;
-}
-
 export interface ApiInfo {
   token: string | null;
   totalRequests: number;
   todayRequests: number;
-  requestHistory: ApiRequest[];
 }
