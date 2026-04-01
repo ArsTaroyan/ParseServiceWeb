@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import Tag from 'primevue/tag'
 import type { ParserStatus } from '../../types'
 
-defineProps<{
+const props = defineProps<{
   status: ParserStatus
   text?: string | number
 }>()
@@ -13,14 +14,23 @@ const statusLabels: Record<ParserStatus, string> = {
   STOPPED: 'Остановлен',
   CANCELLED: 'Отменен',
 }
+
+const severityMap: Record<
+  ParserStatus,
+  'success' | 'danger' | 'warn' | 'secondary'
+> = {
+  SUCCESS: 'success',
+  FAILED: 'danger',
+  PROCESSING: 'warn',
+  STOPPED: 'secondary',
+  CANCELLED: 'secondary',
+}
 </script>
 
 <template>
-  <span
-    class="status-badge"
-    :class="`status-badge--${status.toLowerCase()}`"
-  >
-    <span class="status-badge__dot"></span>
-    <span class="status-badge__text">{{ text !== undefined ? text : statusLabels[status] }}</span>
-  </span>
+  <Tag
+    :severity="severityMap[props.status]"
+    :value="props.text !== undefined ? String(props.text) : statusLabels[props.status]"
+    class="!text-[10px] !font-semibold !uppercase !tracking-[0.08em] !px-2 !py-1"
+  />
 </template>

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import Button from 'primevue/button'
+import Select from 'primevue/select'
 import StatusBadge from '../components/common/StatusBadge.vue'
-import CustomSelect from '../components/common/CustomSelect.vue'
 import { useParsingText } from '../composables/useParsingText'
 import { getUserHistoryPage } from '../api/services'
 import type { HistoryEntry } from '../types'
@@ -112,10 +113,14 @@ function goToPage(page: number) {
       <div class="card__body" style="display: grid; gap: 12px;">
         <div style="color: var(--status-failed);">{{ error }}</div>
         <div>
-          <button class="btn btn--outline btn--sm" @click="loadHistory(currentPage)">
-            <i class="pi pi-refresh"></i>
-            Повторить
-          </button>
+          <Button
+            icon="pi pi-refresh"
+            label="Повторить"
+            severity="secondary"
+            outlined
+            size="small"
+            @click="loadHistory(currentPage)"
+          />
         </div>
       </div>
     </div>
@@ -125,21 +130,29 @@ function goToPage(page: number) {
         <div class="card__header history-card__header">
           <h2 class="history-card__title">Глобальная история</h2>
           <div class="history-filter">
-            <CustomSelect
+            <Select
               v-model="selectedStatus"
               :options="statusOptions"
+              option-label="label"
+              option-value="value"
               placeholder="Все статусы"
               :disabled="tableLoading"
+              class="w-full"
             />
           </div>
         </div>
 
         <div v-if="error && history.length > 0" class="history-inline-error">
           <span>{{ error }}</span>
-          <button class="btn btn--ghost btn--xs" :disabled="tableLoading" @click="loadHistory(currentPage)">
-            <i class="pi pi-refresh"></i>
-            Обновить
-          </button>
+          <Button
+            icon="pi pi-refresh"
+            label="Обновить"
+            severity="secondary"
+            text
+            size="small"
+            :disabled="tableLoading"
+            @click="loadHistory(currentPage)"
+          />
         </div>
 
         <table class="data-table">
@@ -195,15 +208,25 @@ function goToPage(page: number) {
             Показано: {{ shownFrom }} - {{ shownTo }} из {{ totalItems }}
           </div>
           <div class="history-pagination__controls">
-            <button class="history-pagination__arrow" :disabled="tableLoading || !canPrev" @click="goToPage(Number(currentPage) - 1)">
-              <i class="pi pi-angle-left"></i>
-            </button>
+            <Button
+              icon="pi pi-angle-left"
+              severity="secondary"
+              outlined
+              size="small"
+              :disabled="tableLoading || !canPrev"
+              @click="goToPage(Number(currentPage) - 1)"
+            />
             <span class="history-pagination__indicator">
               {{ currentPage }} / {{ totalPages }}
             </span>
-            <button class="history-pagination__arrow" :disabled="tableLoading || !canNext" @click="goToPage(Number(currentPage) + 1)">
-              <i class="pi pi-angle-right"></i>
-            </button>
+            <Button
+              icon="pi pi-angle-right"
+              severity="secondary"
+              outlined
+              size="small"
+              :disabled="tableLoading || !canNext"
+              @click="goToPage(Number(currentPage) + 1)"
+            />
           </div>
         </div>
       </div>
