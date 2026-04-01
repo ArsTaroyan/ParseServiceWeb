@@ -11,7 +11,6 @@ interface AccessTokenContext {
   token: string | null;
   claims: TokenClaims | null;
   displayName: string | null;
-  allowedParserIds: Set<string> | null;
 }
 
 function toRecord(value: unknown): Record<string, unknown> | null {
@@ -114,123 +113,6 @@ function extractDisplayName(claims: TokenClaims | null): string | null {
   return null;
 }
 
-function normalizeParserId(value: string): string {
-  return value.trim().toLowerCase();
-}
-
-function parseStringList(value: unknown): string[] {
-  if (Array.isArray(value)) {
-    return value
-      .map((item) => (typeof item === 'string' ? item : typeof item === 'number' ? String(item) : ''))
-      .map((item) => item.trim())
-      .filter(Boolean);
-  }
-
-  if (typeof value === 'string') {
-    return value
-      .split(/[\s,;|]+/)
-      .map((item) => item.trim())
-      .filter(Boolean);
-  }
-
-  return [];
-}
-
-function addParserValues(target: Set<string>, value: unknown): void {
-  for (const item of parseStringList(value)) {
-    const normalized = normalizeParserId(item);
-    if (!normalized) continue;
-    if (normalized === '*' || normalized === 'all' || normalized === 'parsers:*') {
-      target.clear();
-      return;
-    }
-    target.add(normalized);
-  }
-}
-
-function extractParserIdsFromPermissions(value: unknown): Set<string> {
-  const result = new Set<string>();
-
-  if (!Array.isArray(value)) return result;
-
-  for (const item of value) {
-    if (typeof item !== 'string') continue;
-
-    const normalized = item.trim().toLowerCase();
-    if (!normalized) continue;
-
-    if (normalized === '*' || normalized === 'all' || normalized.endsWith(':*')) {
-      result.clear();
-      return result;
-    }
-
-    const match = normalized.match(/(?:parser|parsers|download)[:._-]([a-z0-9_-]+)/i);
-    if (match?.[1]) {
-      result.add(match[1]);
-    }
-  }
-
-  return result;
-}
-
-function extractAllowedParserIds(claims: TokenClaims | null): Set<string> | null {
-  if (!claims) return null;
-
-  const userClaims = toRecord(claims.user);
-  const explicitAccessIdsRaw =
-    claims.parserAccessIds ??
-    claims.parserAccessId ??
-    userClaims?.parserAccessIds ??
-    userClaims?.parserAccessId;
-  if (explicitAccessIdsRaw !== undefined) {
-    const explicitAccessIds = new Set<string>();
-    addParserValues(explicitAccessIds, explicitAccessIdsRaw);
-    return explicitAccessIds;
-  }
-
-  const parserClaimKeys = [
-    'parserAccessIds',
-    'parserAccessId',
-    'parsers',
-    'parserIds',
-    'allowedParsers',
-    'allowedParserIds',
-    'accessibleParsers',
-    'downloadParsers',
-    'availableParsers',
-  ] as const;
-
-  const direct = new Set<string>();
-  for (const key of parserClaimKeys) {
-    addParserValues(direct, claims[key]);
-    if (!direct.size && (claims[key] === '*' || claims[key] === 'all')) {
-      return null;
-    }
-  }
-
-  if (direct.size > 0) {
-    return direct;
-  }
-
-  const accessRecord = toRecord(claims.access);
-  if (accessRecord) {
-    const fromAccess = new Set<string>();
-    for (const key of parserClaimKeys) {
-      addParserValues(fromAccess, accessRecord[key]);
-    }
-    if (fromAccess.size > 0) {
-      return fromAccess;
-    }
-  }
-
-  const permissionIds = extractParserIdsFromPermissions(claims.permissions);
-  if (permissionIds.size > 0) {
-    return permissionIds;
-  }
-
-  return null;
-}
-
 export function getAccessTokenContext(): AccessTokenContext {
   const token = getStoredAccessToken();
   if (!token) {
@@ -238,7 +120,6 @@ export function getAccessTokenContext(): AccessTokenContext {
       token: null,
       claims: null,
       displayName: null,
-      allowedParserIds: null,
     };
   }
 
@@ -248,18 +129,5 @@ export function getAccessTokenContext(): AccessTokenContext {
     token,
     claims,
     displayName: extractDisplayName(claims),
-    allowedParserIds: extractAllowedParserIds(claims),
   };
-}
-
-export function canUseParserFromToken(
-  parserId: string,
-  allowedParserIds: Set<string> | null,
-): boolean {
-  if (!allowedParserIds) {
-    return true;
-  }
-  const normalizedParserId = normalizeParserId(parserId);
-  if (!normalizedParserId) return false;
-  return allowedParserIds.has(normalizedParserId);
 }

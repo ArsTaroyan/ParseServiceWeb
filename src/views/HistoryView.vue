@@ -2,6 +2,8 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import Button from 'primevue/button'
 import Select from 'primevue/select'
+import Skeleton from 'primevue/skeleton'
+import FormatBadge from '../components/common/FormatBadge.vue'
 import StatusBadge from '../components/common/StatusBadge.vue'
 import { useParsingText } from '../composables/useParsingText'
 import { getUserHistoryPage } from '../api/services'
@@ -25,16 +27,38 @@ const statusOptions = [
 ]
 const { parsingText } = useParsingText()
 
+const statusSelectPt = {
+  root: {
+    class:
+      'relative flex h-10 cursor-pointer items-center rounded-md border border-[#353548] bg-[rgba(20,20,30,0.9)] px-3 pr-9 text-[#eaeaf0] transition hover:border-[#42425a] focus-within:border-[#34d87a] focus-within:ring-2 focus-within:ring-[rgba(52,216,122,0.18)] [&.p-disabled]:cursor-not-allowed',
+  },
+  label: {
+    class: 'truncate text-sm text-[#eaeaf0]',
+  },
+  dropdown: {
+    class: 'absolute right-0 top-0 inline-flex h-full w-9 cursor-pointer items-center justify-center text-[#9a9ab0]',
+  },
+  overlay: {
+    class: 'mt-1 overflow-hidden rounded-md border border-[#2a2a38] bg-[#141419] shadow-2xl',
+  },
+  list: {
+    class: 'py-1',
+  },
+  option: {
+    class: 'px-0 py-0',
+  },
+}
+
+function getStatusLabel(value: string | null | undefined): string {
+  if (!value) return 'Все статусы'
+  const item = statusOptions.find((option) => option.value === value)
+  return item?.label ?? 'Все статусы'
+}
+
 const canPrev = computed(() => currentPage.value > 1)
 const canNext = computed(() => currentPage.value < totalPages.value)
-const shownFrom = computed(() => {
-  if (!totalItems.value) return 0
-  return (currentPage.value - 1) * ITEMS_PER_PAGE + 1
-})
-const shownTo = computed(() => {
-  if (!totalItems.value) return 0
-  return Math.min(currentPage.value * ITEMS_PER_PAGE, totalItems.value)
-})
+const shownFrom = computed(() => (totalItems.value ? (currentPage.value - 1) * ITEMS_PER_PAGE + 1 : 0))
+const shownTo = computed(() => (totalItems.value ? Math.min(currentPage.value * ITEMS_PER_PAGE, totalItems.value) : 0))
 
 async function loadHistory(page = currentPage.value) {
   const isInitialLoad = initialLoading.value
@@ -57,7 +81,6 @@ async function loadHistory(page = currentPage.value) {
 
     if (!response.items.length && response.meta.total > 0 && page > response.meta.totalPages) {
       await loadHistory(response.meta.totalPages)
-      return
     }
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'Не удалось загрузить историю'
@@ -88,287 +111,199 @@ function goToPage(page: number) {
   void loadHistory(normalizedPage)
 }
 
+function handleStatusChange() {
+  // После выбора убираем фокус с селекта, чтобы пропадал визуальный индикатор активности.
+  requestAnimationFrame(() => {
+    const active = document.activeElement
+    if (active instanceof HTMLElement) {
+      active.blur()
+    }
+  })
+}
 </script>
 
 <template>
-  <div class="history-page">
-    <div class="page-header">
-      <span class="page-header__label">// history</span>
-      <h1 class="page-header__title">История</h1>
-      <p class="page-header__desc">Все запуски парсеров и их результаты</p>
+  <div class="space-y-6">
+    <div>
+      <span class="mb-2 inline-block font-mono text-[11px] uppercase tracking-[0.12em] text-[#6ee7a0]">// history</span>
+      <h1 class="text-[28px] font-extrabold leading-tight tracking-[-0.02em] text-[#eaeaf0]">История</h1>
+      <p class="mt-1 text-sm text-[#9a9ab0]">Все запуски парсеров и их результаты</p>
     </div>
 
-    <div v-if="initialLoading" class="card">
-      <div class="card__body">
-        <div v-for="i in 4" :key="i" style="display: flex; gap: 16px; margin-bottom: 16px;">
-          <div class="skeleton" style="width: 60px; height: 16px;"></div>
-          <div class="skeleton" style="width: 120px; height: 16px;"></div>
-          <div class="skeleton" style="width: 80px; height: 16px;"></div>
-          <div class="skeleton" style="flex:1; height: 16px;"></div>
+    <div
+      v-if="initialLoading"
+      class="rounded-xl border border-[#22222e] bg-[#141419] p-5"
+    >
+      <div class="space-y-3">
+        <div v-for="i in 4" :key="i" class="grid grid-cols-[60px_120px_80px_1fr] gap-4">
+          <Skeleton height="16px" />
+          <Skeleton height="16px" />
+          <Skeleton height="16px" />
+          <Skeleton height="16px" />
         </div>
       </div>
     </div>
 
-    <div v-else-if="error" class="card">
-      <div class="card__body" style="display: grid; gap: 12px;">
-        <div style="color: var(--status-failed);">{{ error }}</div>
+    <div
+      v-else-if="error"
+      class="rounded-xl border border-[#22222e] bg-[#141419] p-5"
+    >
+      <div class="grid gap-3">
+        <p class="text-sm text-[#f04438]">{{ error }}</p>
         <div>
           <Button
-            icon="pi pi-refresh"
-            label="Повторить"
-            severity="secondary"
-            outlined
-            size="small"
+            unstyled
+            class="inline-flex cursor-pointer items-center gap-2 rounded-md border border-[#2a2a38] px-[14px] py-[7px] text-[13px] font-semibold text-[#eaeaf0] transition hover:bg-[#18181f]"
             @click="loadHistory(currentPage)"
-          />
+          >
+            <i class="pi pi-refresh"></i>
+            Повторить
+          </Button>
         </div>
       </div>
     </div>
 
-    <template v-else>
-      <div class="card">
-        <div class="card__header history-card__header">
-          <h2 class="history-card__title">Глобальная история</h2>
-          <div class="history-filter">
-            <Select
-              v-model="selectedStatus"
-              :options="statusOptions"
-              option-label="label"
-              option-value="value"
-              placeholder="Все статусы"
-              :disabled="tableLoading"
-              class="w-full"
-            />
-          </div>
-        </div>
+    <section
+      v-else
+      class="overflow-hidden rounded-xl border border-[#22222e] bg-[#141419]"
+    >
+      <header class="flex flex-wrap items-center gap-4 border-b border-[#22222e] px-5 py-4">
+        <h2 class="mr-auto text-base font-semibold text-[#eaeaf0]">Глобальная история</h2>
 
-        <div v-if="error && history.length > 0" class="history-inline-error">
-          <span>{{ error }}</span>
-          <Button
-            icon="pi pi-refresh"
-            label="Обновить"
-            severity="secondary"
-            text
-            size="small"
-            :disabled="tableLoading"
-            @click="loadHistory(currentPage)"
-          />
-        </div>
+        <Select
+          v-model="selectedStatus"
+          unstyled
+          :options="statusOptions"
+          option-label="label"
+          option-value="value"
+          placeholder="Все статусы"
+          :disabled="tableLoading"
+          @change="handleStatusChange"
+          class="w-full max-w-[220px]"
+          :pt="statusSelectPt"
+        >
+          <template #value="{ value }">
+            <span class="truncate text-sm text-[#eaeaf0]">
+              {{ getStatusLabel(value) }}
+            </span>
+          </template>
 
-        <table class="data-table">
+          <template #option="{ option, selected }">
+            <div
+              class="flex cursor-pointer items-center justify-between px-3 py-2 text-sm transition"
+              :class="
+                selected
+                  ? 'bg-[rgba(52,216,122,0.12)] text-[#6ee7a0]'
+                  : 'text-[#9a9ab0] hover:bg-[#18181f] hover:text-[#eaeaf0]'
+              "
+            >
+              <span>{{ option.label }}</span>
+              <i
+                class="pi pi-check text-xs"
+                :class="selected ? 'opacity-100' : 'opacity-0'"
+              ></i>
+            </div>
+          </template>
+
+          <template #dropdownicon>
+            <i class="pi pi-chevron-down text-xs"></i>
+          </template>
+        </Select>
+      </header>
+
+      <div v-if="error && history.length > 0" class="flex items-center justify-between gap-2 border-b border-[#22222e] px-4 py-2.5 text-sm text-[#f04438]">
+        <span>{{ error }}</span>
+        <Button
+          unstyled
+          class="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-[#9a9ab0] transition hover:bg-[#18181f] hover:text-[#eaeaf0] disabled:cursor-not-allowed"
+          :disabled="tableLoading"
+          @click="loadHistory(currentPage)"
+        >
+          <i class="pi pi-refresh"></i>
+          Обновить
+        </Button>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[700px] border-collapse">
           <thead>
-            <tr>
-              <th>ID</th>
-              <th>Парсер</th>
-              <th>Статус</th>
-              <th>Формат</th>
-              <th>Дата</th>
+            <tr class="bg-[#18181f]">
+              <th class="border-b border-[#22222e] px-4 py-3 text-left font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5f5f78]">ID</th>
+              <th class="border-b border-[#22222e] px-4 py-3 text-left font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5f5f78]">Парсер</th>
+              <th class="border-b border-[#22222e] px-4 py-3 text-left font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5f5f78]">Статус</th>
+              <th class="border-b border-[#22222e] px-4 py-3 text-left font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5f5f78]">Формат</th>
+              <th class="border-b border-[#22222e] px-4 py-3 text-left font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5f5f78]">Дата</th>
             </tr>
           </thead>
           <tbody>
             <template v-if="tableLoading">
               <tr v-for="i in ITEMS_PER_PAGE" :key="`history-loading-${i}`">
-                <td><div class="skeleton" style="width: 36px; height: 14px;"></div></td>
-                <td><div class="skeleton" style="width: 120px; height: 14px;"></div></td>
-                <td><div class="skeleton" style="width: 90px; height: 14px;"></div></td>
-                <td><div class="skeleton" style="width: 56px; height: 14px;"></div></td>
-                <td><div class="skeleton" style="width: 82px; height: 14px;"></div></td>
+                <td class="border-b border-[#22222e] px-4 py-3"><Skeleton width="36px" height="14px" /></td>
+                <td class="border-b border-[#22222e] px-4 py-3"><Skeleton width="120px" height="14px" /></td>
+                <td class="border-b border-[#22222e] px-4 py-3"><Skeleton width="90px" height="14px" /></td>
+                <td class="border-b border-[#22222e] px-4 py-3"><Skeleton width="56px" height="14px" /></td>
+                <td class="border-b border-[#22222e] px-4 py-3"><Skeleton width="82px" height="14px" /></td>
               </tr>
             </template>
 
             <tr v-else-if="history.length === 0">
-              <td colspan="5" class="history-empty-row">
+              <td colspan="5" class="px-4 py-5 text-center text-sm text-[#5f5f78]">
                 Нет записей по выбранному фильтру
               </td>
             </tr>
 
-            <tr v-else v-for="entry in history" :key="entry.id">
-              <td data-label="ID">
-                <span class="font-mono" style="font-size: 12px; color: var(--text-tertiary);">#{{ entry.id }}</span>
+            <tr
+              v-for="entry in history"
+              v-else
+              :key="entry.id"
+              class="transition hover:bg-[#1a1a22]"
+            >
+              <td class="border-b border-[#22222e] px-4 py-3">
+                <span class="font-mono text-xs text-[#5f5f78]">#{{ entry.id }}</span>
               </td>
-              <td data-label="Парсер">{{ entry.parser }}</td>
-              <td data-label="Статус">
+              <td class="border-b border-[#22222e] px-4 py-3 text-sm text-[#eaeaf0]">{{ entry.parser }}</td>
+              <td class="border-b border-[#22222e] px-4 py-3">
                 <StatusBadge
                   :status="entry.status"
                   :text="entry.status === 'PROCESSING' ? parsingText : undefined"
                 />
               </td>
-              <td data-label="Формат">
-                <span class="op-item__format">{{ entry.format }}</span>
+              <td class="border-b border-[#22222e] px-4 py-3">
+                <FormatBadge :format="entry.format" />
               </td>
-              <td data-label="Дата">
-                <span style="font-size: 13px;">{{ entry.date }}</span>
-              </td>
+              <td class="border-b border-[#22222e] px-4 py-3 text-[13px] text-[#9a9ab0]">{{ entry.date }}</td>
             </tr>
           </tbody>
         </table>
-
-        <div class="history-pagination">
-          <div class="history-pagination__meta">
-            Показано: {{ shownFrom }} - {{ shownTo }} из {{ totalItems }}
-          </div>
-          <div class="history-pagination__controls">
-            <Button
-              icon="pi pi-angle-left"
-              severity="secondary"
-              outlined
-              size="small"
-              :disabled="tableLoading || !canPrev"
-              @click="goToPage(Number(currentPage) - 1)"
-            />
-            <span class="history-pagination__indicator">
-              {{ currentPage }} / {{ totalPages }}
-            </span>
-            <Button
-              icon="pi pi-angle-right"
-              severity="secondary"
-              outlined
-              size="small"
-              :disabled="tableLoading || !canNext"
-              @click="goToPage(Number(currentPage) + 1)"
-            />
-          </div>
-        </div>
       </div>
-    </template>
+
+      <footer class="flex flex-wrap items-center justify-between gap-3 border-t border-[#22222e] px-4 py-3">
+        <div class="text-xs text-[#5f5f78]">Показано: {{ shownFrom }} - {{ shownTo }} из {{ totalItems }}</div>
+
+        <div class="flex items-center gap-2">
+          <Button
+            unstyled
+            class="inline-flex h-[34px] w-[34px] cursor-pointer items-center justify-center rounded-md border border-[#2a2a38] text-[#9a9ab0] transition hover:bg-[#18181f] hover:text-[#eaeaf0] disabled:cursor-not-allowed disabled:opacity-45"
+            :disabled="tableLoading || !canPrev"
+            @click="goToPage(Number(currentPage) - 1)"
+          >
+            <i class="pi pi-angle-left"></i>
+          </Button>
+
+          <span class="min-w-[52px] text-center font-mono text-[13px] font-semibold text-[#9a9ab0]">
+            {{ currentPage }} / {{ totalPages }}
+          </span>
+
+          <Button
+            unstyled
+            class="inline-flex h-[34px] w-[34px] cursor-pointer items-center justify-center rounded-md border border-[#2a2a38] text-[#9a9ab0] transition hover:bg-[#18181f] hover:text-[#eaeaf0] disabled:cursor-not-allowed disabled:opacity-45"
+            :disabled="tableLoading || !canNext"
+            @click="goToPage(Number(currentPage) + 1)"
+          >
+            <i class="pi pi-angle-right"></i>
+          </Button>
+        </div>
+      </footer>
+    </section>
   </div>
 </template>
-
-<style scoped>
-.history-card__header {
-  padding: 16px 24px;
-  gap: 16px;
-  flex-wrap: wrap;
-  overflow: visible;
-}
-
-.history-card__title {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.history-filter {
-  margin-left: auto;
-  min-width: 180px;
-  width: 100%;
-  max-width: 220px;
-}
-
-.history-filter :deep(.custom-select__menu) {
-  border-color: #2b3147;
-}
-
-.history-filter :deep(.custom-select__option--selected) {
-  background: linear-gradient(90deg, rgba(52, 216, 122, 0.18), rgba(52, 216, 122, 0.06));
-}
-
-.history-filter :deep(.custom-select__check) {
-  color: var(--accent);
-}
-
-.history-toolbar__select {
-  width: 220px;
-  max-width: 100%;
-}
-
-.history-inline-error {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  color: var(--status-failed);
-  font-size: 13px;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--border);
-}
-
-.history-empty-row {
-  text-align: center;
-  color: var(--text-tertiary);
-  padding: 18px !important;
-}
-
-.history-pagination {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px 16px;
-  border-top: 1px solid var(--border);
-}
-
-.history-pagination__meta {
-  font-size: 12px;
-  color: var(--text-tertiary);
-}
-
-.history-pagination__controls {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.history-pagination__indicator {
-  min-width: 52px;
-  text-align: center;
-  font-family: var(--font-mono);
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-secondary);
-}
-
-.history-pagination__arrow {
-  width: 34px;
-  height: 34px;
-  border: 1px solid var(--border-light);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-secondary);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.2s ease;
-}
-
-.history-pagination__arrow:hover:not(:disabled) {
-  color: var(--text-primary);
-  border-color: #3a3f5a;
-  background: rgba(255, 255, 255, 0.02);
-}
-
-.history-pagination__arrow:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-@media (max-width: 640px) {
-  .history-card__header {
-    padding: 14px 16px;
-    align-items: stretch;
-  }
-
-  .history-filter {
-    margin-left: 0;
-    max-width: none;
-  }
-
-  .history-toolbar__select {
-    width: 100%;
-  }
-
-  .history-pagination {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .history-pagination__meta {
-    text-align: center;
-  }
-
-  .history-pagination__controls {
-    justify-content: center;
-  }
-}
-</style>

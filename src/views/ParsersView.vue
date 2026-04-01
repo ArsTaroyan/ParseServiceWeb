@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
+import Button from 'primevue/button'
+import Skeleton from 'primevue/skeleton'
+import FormatBadge from '../components/common/FormatBadge.vue'
 import RunParserModal from '../components/modals/RunParserModal.vue'
 import { useParsingText } from '../composables/useParsingText'
 import {
   getParsersForCurrentUser,
   getProcessingHistory,
   runParserForCurrentUser,
-  stopRun,
 } from '../api/services'
-import { canUseParserFromToken, getAccessTokenContext } from '../auth/accessToken'
 import type { ExportFormat, Parser } from '../types'
 
 interface ParserState {
@@ -21,36 +22,17 @@ const loading = ref(true)
 const error = ref<string | null>(null)
 const parsers = ref<Parser[]>([])
 const parserStates = ref<Record<string, ParserState>>({})
-const activeRunByParser = ref<Record<string, string>>({})
 const modalParser = ref<Parser | null>(null)
 const modalOpen = ref(false)
-const allowedParserIdsFromToken = ref<Set<string> | null>(null)
 const { parsingText } = useParsingText()
 let refreshTimer: ReturnType<typeof setInterval> | null = null
 
-function syncTokenAccess() {
-  const tokenContext = getAccessTokenContext()
-  allowedParserIdsFromToken.value = tokenContext.allowedParserIds
-
-  if (tokenContext.displayName) {
-    localStorage.setItem('parse_service_login', tokenContext.displayName)
-  }
-}
-
 function canDownloadParser(parser: Parser): boolean {
-  if (parser.isActive === false) {
-    return false
-  }
-
-  return canUseParserFromToken(
-    parser.id,
-    allowedParserIdsFromToken.value,
-  )
+  return parser.isActive !== false
 }
 
 function parserActionLabel(parser: Parser): string {
-  if (parser.isActive === false) return 'Недоступен'
-  if (!canDownloadParser(parser)) return 'Нет доступа'
+  if (!canDownloadParser(parser)) return 'Недоступен'
   return 'Скачать'
 }
 
@@ -60,8 +42,6 @@ function parserActionIcon(parser: Parser): string {
 
 async function loadParsersData() {
   try {
-    syncTokenAccess()
-
     const [loadedParsers, processingHistory] = await Promise.all([
       getParsersForCurrentUser(),
       getProcessingHistory(),
@@ -70,8 +50,6 @@ async function loadParsersData() {
     parsers.value = loadedParsers
 
     const nextStates: Record<string, ParserState> = {}
-    const nextActiveMap: Record<string, string> = {}
-
     for (const parser of loadedParsers) {
       const activeRun = processingHistory.find(
         (entry) => entry.parserId === parser.id && entry.status === 'PROCESSING',
@@ -83,20 +61,17 @@ async function loadParsersData() {
           progress: activeRun.progress ?? 50,
           format: activeRun.format,
         }
-        nextActiveMap[parser.id] = activeRun.id
       } else {
         nextStates[parser.id] = { status: 'idle', progress: 0 }
       }
     }
 
     parserStates.value = nextStates
-    activeRunByParser.value = nextActiveMap
     error.value = null
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'Не удалось загрузить парсеры'
     parsers.value = []
     parserStates.value = {}
-    activeRunByParser.value = {}
   } finally {
     loading.value = false
   }
@@ -104,7 +79,6 @@ async function loadParsersData() {
 
 onMounted(() => {
   void loadParsersData()
-
   refreshTimer = setInterval(() => {
     void loadParsersData()
   }, 3000)
@@ -115,10 +89,7 @@ onUnmounted(() => {
 })
 
 function openModal(parser: Parser) {
-  if (!canDownloadParser(parser)) {
-    return
-  }
-
+  if (!canDownloadParser(parser)) return
   modalParser.value = parser
   modalOpen.value = true
 }
@@ -133,6 +104,7 @@ async function startParsing(format: ExportFormat) {
 
   const parserId = modalParser.value.id
   closeModal()
+
   try {
     await runParserForCurrentUser(parserId, format)
     await loadParsersData()
@@ -140,118 +112,98 @@ async function startParsing(format: ExportFormat) {
     error.value = err instanceof Error ? err.message : 'Не удалось запустить парсер'
   }
 }
-
-async function stopParsing(parserId: string) {
-  const runId = activeRunByParser.value[parserId]
-  if (!runId) return
-
-  try {
-    await stopRun(runId)
-    await loadParsersData()
-  } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Не удалось остановить запуск'
-  }
-}
 </script>
 
 <template>
-  <div class="parsers-page">
-    <div class="page-header">
-      <span class="page-header__label">// parsers</span>
-      <h1 class="page-header__title">Парсеры</h1>
-      <p class="page-header__desc">Доступные парсеры для запуска</p>
+  <div class="space-y-6">
+    <div>
+      <span class="mb-2 inline-block font-mono text-[11px] uppercase tracking-[0.12em] text-[#6ee7a0]">// parsers</span>
+      <h1 class="text-[28px] font-extrabold leading-tight tracking-[-0.02em] text-[#eaeaf0]">Парсеры</h1>
+      <p class="mt-1 text-sm text-[#9a9ab0]">Доступные парсеры для запуска</p>
     </div>
 
-    <div v-if="loading" class="parser-grid">
-      <div v-for="i in 4" :key="i" class="parser-card">
-        <div style="margin-bottom: 14px;">
-          <div class="skeleton skeleton--title"></div>
-          <div class="skeleton skeleton--text" style="width: 40%;"></div>
-        </div>
-        <div class="skeleton skeleton--text"></div>
-        <div class="skeleton skeleton--text" style="width: 70%;"></div>
+    <div v-if="loading" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <div
+        v-for="i in 4"
+        :key="i"
+        class="space-y-3 rounded-xl border border-[#22222e] bg-[#141419] p-5"
+      >
+        <Skeleton width="42%" height="1.1rem" />
+        <Skeleton width="100%" height="0.9rem" />
+        <Skeleton width="70%" height="0.9rem" />
       </div>
     </div>
 
-    <div v-else-if="error" class="card">
-      <div class="card__body" style="display: grid; gap: 12px;">
-        <div style="color: var(--status-failed);">{{ error }}</div>
+    <div
+      v-else-if="error"
+      class="rounded-xl border border-[#22222e] bg-[#141419] p-5"
+    >
+      <div class="grid gap-3">
+        <p class="text-sm text-[#f04438]">{{ error }}</p>
         <div>
-          <button class="btn btn--outline btn--sm" @click="loadParsersData">
+          <Button
+            unstyled
+            class="inline-flex cursor-pointer items-center gap-2 rounded-md border border-[#2a2a38] px-[14px] py-[7px] text-[13px] font-semibold text-[#eaeaf0] transition hover:bg-[#18181f]"
+            @click="loadParsersData"
+          >
             <i class="pi pi-refresh"></i>
             Повторить
-          </button>
+          </Button>
         </div>
       </div>
     </div>
 
-    <div v-else class="parser-grid">
+    <div v-else class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
       <div
         v-for="parser in parsers"
         :key="parser.id"
-        class="parser-card"
-        :class="{ 'parser-card--inactive': !canDownloadParser(parser) }"
+        class="flex flex-col rounded-xl border border-[#22222e] bg-[#141419] p-5 transition"
+        :class="!canDownloadParser(parser) ? 'opacity-80' : 'hover:border-[#2a2a38]'"
       >
-        <div class="parser-card__header">
-          <div class="parser-card__info">
-            <div class="parser-card__name">{{ parser.name }}</div>
-            <div class="parser-card__meta">
-              <span class="parser-card__type">{{ parser.category || parser.type }}</span>
-            </div>
-          </div>
+        <div class="mb-2">
+          <h2 class="text-base font-semibold text-[#eaeaf0]">{{ parser.name }}</h2>
+          <span class="mt-1 inline-flex rounded-md border border-[#2a2a38] bg-[#18181f] px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-[#9a9ab0]">
+            {{ parser.category || parser.type }}
+          </span>
         </div>
 
-        <p class="parser-card__desc">{{ parser.description || 'Описание недоступно' }}</p>
+        <p class="mb-4 min-h-[42px] text-sm text-[#9a9ab0]">{{ parser.description || 'Описание недоступно' }}</p>
 
-        <div class="parser-card__footer" style="min-height: 36px;">
+        <div class="mt-auto min-h-9">
           <template v-if="parserStates[parser.id]?.status === 'processing'">
-            <div style="display: flex; align-items: center; gap: 10px; width: 100%;">
-              <div
-                style="width: 8px; height: 8px; border-radius: 50%; background: var(--status-processing); flex-shrink: 0;"
-                class="pulsing-dot"
-              ></div>
-
-              <span class="font-mono parsing-text-fixed" style="font-size: 10px; color: var(--text-tertiary); text-transform: uppercase;">
+            <div class="flex items-center gap-2">
+              <span class="h-2 w-2 animate-pulse rounded-full bg-[#f59e0b]"></span>
+              <span class="inline-block w-[11ch] font-mono text-[10px] uppercase tracking-[0.06em] text-[#5f5f78]">
                 {{ parsingText }}
               </span>
 
-              <div style="display: flex; gap: 8px; flex-shrink: 0; align-items: center; margin-left: auto;">
-                <span class="op-item__format" style="font-size: 9px; padding: 6px 10px;">{{ parserStates[parser.id].format }}</span>
-                <button
-                  class="btn btn--danger btn--sm"
-                  @click="stopParsing(parser.id)"
-                  title="Остановить"
-                >
-                  <i class="pi pi-stop-circle"></i>
-                  Остановить
-                </button>
+              <div class="ml-auto flex items-center gap-2">
+                <FormatBadge :format="parserStates[parser.id].format" />
               </div>
             </div>
           </template>
 
           <template v-else>
-            <span
-              v-if="parser.isActive === false"
-              class="parser-card__inactive-label"
-            >
-              Неактивен
-            </span>
-            <span
-              v-else-if="!canDownloadParser(parser)"
-              class="parser-card__inactive-label"
-            >
-              Нет доступа
-            </span>
-            <span v-else></span>
-            <button
-              class="btn btn--primary btn--sm"
-              :class="{ 'btn--disabled': !canDownloadParser(parser) }"
-              :disabled="!canDownloadParser(parser)"
-              @click="openModal(parser)"
-            >
-              <i :class="['pi', parserActionIcon(parser)]"></i>
-              {{ parserActionLabel(parser) }}
-            </button>
+            <div class="flex items-center justify-between gap-2">
+              <span
+                v-if="parser.isActive === false"
+                class="font-mono text-[11px] uppercase tracking-[0.06em] text-[#f59e0b]"
+              >
+                Неактивен
+              </span>
+              <span v-else></span>
+
+              <Button
+                unstyled
+                class="inline-flex cursor-pointer items-center gap-2 rounded-md bg-[#34d87a] px-[14px] py-[7px] text-[13px] font-semibold text-[#0a0a0f] transition hover:bg-[#2ab865]"
+                :class="!canDownloadParser(parser) ? 'cursor-not-allowed opacity-50' : ''"
+                :disabled="!canDownloadParser(parser)"
+                @click="openModal(parser)"
+              >
+                <i class="pi" :class="parserActionIcon(parser)"></i>
+                {{ parserActionLabel(parser) }}
+              </Button>
+            </div>
           </template>
         </div>
       </div>
@@ -265,45 +217,3 @@ async function stopParsing(parserId: string) {
     />
   </div>
 </template>
-
-<style scoped>
-.pulsing-dot {
-  animation: pulse-dot-anim 1.5s ease-in-out infinite;
-}
-
-.parsing-text-fixed {
-  display: inline-block;
-  width: 11ch;
-}
-
-.parser-card--inactive {
-  opacity: 0.82;
-}
-
-.parser-card__meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.parser-card__inactive-label {
-  font-size: 11px;
-  color: var(--status-processing);
-  font-family: var(--font-mono);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
-
-.btn--disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-  box-shadow: none;
-  transform: none;
-}
-
-@keyframes pulse-dot-anim {
-  0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.4); }
-  50% { opacity: 0.5; box-shadow: 0 0 0 4px rgba(245, 158, 11, 0); }
-}
-</style>

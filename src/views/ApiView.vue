@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import Button from 'primevue/button'
+import Skeleton from 'primevue/skeleton'
 import { generateApiTokenForCurrentUser, getApiInfoForCurrentUser } from '../api/services'
 import type { ApiInfo } from '../types'
 
@@ -13,7 +15,6 @@ const error = ref<string | null>(null)
 async function loadApiInfo() {
   loading.value = true
   error.value = null
-
   try {
     apiInfo.value = await getApiInfoForCurrentUser()
   } catch (err) {
@@ -48,7 +49,6 @@ async function copyToken() {
 
 async function generateToken() {
   if (!apiInfo.value || isGenerating.value) return
-
   isGenerating.value = true
   error.value = null
 
@@ -70,113 +70,133 @@ function maskToken(token: string): string {
 </script>
 
 <template>
-  <div class="api-page">
-    <div class="page-header">
-      <span class="page-header__label">// api</span>
-      <h1 class="page-header__title">API</h1>
-      <p class="page-header__desc">Управление API токеном и статистика использования</p>
+  <div class="space-y-6">
+    <div>
+      <span class="mb-2 inline-block font-mono text-[11px] uppercase tracking-[0.12em] text-[#6ee7a0]">// api</span>
+      <h1 class="text-[28px] font-extrabold leading-tight tracking-[-0.02em] text-[#eaeaf0]">API</h1>
+      <p class="mt-1 text-sm text-[#9a9ab0]">Управление API токеном и статистика использования</p>
     </div>
 
-    <div v-if="loading">
-      <div class="card mb-24">
-        <div class="card__body">
-          <div class="skeleton skeleton--title" style="width: 30%;"></div>
-          <div class="skeleton" style="height: 48px; width: 100%; margin-top: 12px;"></div>
-        </div>
-      </div>
+    <div v-if="loading" class="rounded-xl border border-[#22222e] bg-[#141419] p-5">
+      <Skeleton width="30%" height="1.2rem" class="mb-3" />
+      <Skeleton width="100%" height="3rem" />
     </div>
 
-    <div v-else-if="error" class="card">
-      <div class="card__body" style="display: grid; gap: 12px;">
-        <div style="color: var(--status-failed);">{{ error }}</div>
+    <div
+      v-else-if="error"
+      class="rounded-xl border border-[#22222e] bg-[#141419] p-5"
+    >
+      <div class="grid gap-3">
+        <p class="text-sm text-[#f04438]">{{ error }}</p>
         <div>
-          <button class="btn btn--outline btn--sm" @click="loadApiInfo">
+          <Button
+            unstyled
+            class="inline-flex cursor-pointer items-center gap-2 rounded-md border border-[#2a2a38] px-[14px] py-[7px] text-[13px] font-semibold text-[#eaeaf0] transition hover:bg-[#18181f]"
+            @click="loadApiInfo"
+          >
             <i class="pi pi-refresh"></i>
             Повторить
-          </button>
+          </Button>
         </div>
       </div>
     </div>
 
-    <div v-else-if="apiInfo && !apiInfo.token" class="card empty-state" style="margin-bottom: 24px;">
-      <i class="pi pi-key empty-state__icon"></i>
-      <h3 style="font-size: 18px; font-weight: 700; margin-bottom: 8px;">API токен не сгенерирован</h3>
-      <p class="empty-state__text" style="max-width: 400px; margin-bottom: 20px;">
+    <div
+      v-else-if="apiInfo && !apiInfo.token"
+      class="rounded-xl border border-[#22222e] bg-[#141419] px-5 py-10 text-center"
+    >
+      <i class="pi pi-key mb-4 text-5xl text-[#5f5f78] opacity-60"></i>
+      <h3 class="mb-2 text-lg font-bold text-[#eaeaf0]">API токен не сгенерирован</h3>
+      <p class="mx-auto mb-5 max-w-[400px] text-[15px] text-[#9a9ab0]">
         Для использования API нужно сгенерировать токен доступа.
       </p>
-      <button
-        class="btn btn--primary"
+
+      <Button
+        unstyled
+        class="inline-flex cursor-pointer items-center gap-2 rounded-md bg-[#34d87a] px-5 py-[10px] text-sm font-semibold text-[#0a0a0f] transition hover:bg-[#2ab865] disabled:cursor-not-allowed disabled:opacity-70"
         @click="generateToken"
         :disabled="isGenerating"
       >
         <i :class="['pi', isGenerating ? 'pi-spin pi-spinner' : 'pi-plus-circle']"></i>
         {{ isGenerating ? 'Генерация...' : 'Сгенерировать API токен' }}
-      </button>
+      </Button>
     </div>
 
     <template v-else-if="apiInfo && apiInfo.token">
-      <div class="card mb-24">
-        <div class="card__header">
+      <section class="rounded-xl border border-[#22222e] bg-[#141419]">
+        <header class="flex items-center justify-between gap-3 border-b border-[#22222e] px-5 py-4">
           <div>
-            <div class="card__title">API токен</div>
-            <div class="card__subtitle">Используйте этот токен для запросов к API</div>
+            <div class="text-sm font-bold tracking-[-0.01em] text-[#eaeaf0]">API токен</div>
+            <div class="mt-0.5 text-xs text-[#5f5f78]">Используйте этот токен для запросов к API</div>
           </div>
-          <span
-            class="copy-feedback"
-            :class="{ 'copy-feedback--visible': copyFeedback }"
-          >
-            <i class="pi pi-check"></i> Скопировано
-          </span>
-        </div>
-        <div class="card__body">
-          <div class="token-display">
-            <span class="token-display__value">
+
+        </header>
+
+        <div class="p-5">
+          <div class="flex flex-col items-stretch gap-3 rounded-md border border-[#2a2a38] bg-[#18181f] p-3 sm:flex-row sm:items-center sm:justify-between">
+            <span class="max-w-full overflow-hidden text-ellipsis whitespace-nowrap font-mono text-sm text-[#eaeaf0]">
               {{ tokenVisible ? apiInfo.token : maskToken(apiInfo.token) }}
             </span>
-            <div class="token-display__actions">
-              <button class="btn btn--ghost btn--xs" @click="toggleToken" :title="tokenVisible ? 'Скрыть' : 'Показать'">
+
+            <div class="ml-auto flex items-center gap-2">
+              <Button
+                unstyled
+                class="inline-flex cursor-pointer items-center justify-center rounded-md px-2.5 py-1.5 text-xs text-[#9a9ab0] transition hover:bg-[#141419] hover:text-[#eaeaf0]"
+                :title="tokenVisible ? 'Скрыть' : 'Показать'"
+                @click="toggleToken"
+              >
                 <i :class="['pi', tokenVisible ? 'pi-eye-slash' : 'pi-eye']"></i>
-              </button>
-              <button class="btn btn--outline btn--xs" @click="copyToken">
-                <i class="pi pi-copy"></i>
-                Скопировать
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
+              </Button>
 
-      <div class="card mb-24">
-        <div class="card__header">
-          <div>
-            <div class="card__title">Использование API</div>
-            <div class="card__subtitle">Статистика запросов</div>
-          </div>
-        </div>
-        <div class="card__body">
-          <div class="stats-grid" style="grid-template-columns: repeat(2, 1fr);">
-            <div class="stat-card">
-              <div class="stat-card__icon stat-card__icon--blue">
-                <i class="pi pi-chart-bar"></i>
-              </div>
-              <div class="stat-card__value">{{ apiInfo.totalRequests }}</div>
-              <div class="stat-card__label">Всего запросов</div>
-            </div>
-            <div class="stat-card">
-              <div class="stat-card__icon stat-card__icon--green">
-                <i class="pi pi-bolt"></i>
-              </div>
-              <div class="stat-card__value">{{ apiInfo.todayRequests }}</div>
-              <div class="stat-card__label">Сегодня</div>
+              <Button
+                unstyled
+                :class="[
+                  'inline-flex cursor-pointer items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-semibold text-[#eaeaf0] transition',
+                  copyFeedback
+                    ? 'border-[#34d87a66]'
+                    : 'border-[#2a2a38] hover:border-[#34d87a66] hover:bg-[rgba(52,216,122,0.08)] hover:shadow-[0_0_0_1px_rgba(52,216,122,0.2)]',
+                ]"
+                @click="copyToken"
+              >
+                <i :class="['pi', copyFeedback ? 'pi-check' : 'pi-copy']"></i>
+                {{ copyFeedback ? 'Скопировано' : 'Скопировать' }}
+              </Button>
             </div>
           </div>
         </div>
-      </div>
+      </section>
 
+      <section class="rounded-xl border border-[#22222e] bg-[#141419]">
+        <header class="border-b border-[#22222e] px-5 py-4">
+          <div class="text-sm font-bold tracking-[-0.01em] text-[#eaeaf0]">Использование API</div>
+          <div class="mt-0.5 text-xs text-[#5f5f78]">Статистика запросов</div>
+        </header>
+
+        <div class="grid grid-cols-1 gap-3 p-5 sm:grid-cols-2">
+          <div class="rounded-xl border border-[#22222e] bg-[#141419] p-4">
+            <div class="mb-2 inline-flex h-10 w-10 items-center justify-center rounded-md bg-[rgba(59,130,246,0.1)] text-[#3b82f6]">
+              <i class="pi pi-chart-bar"></i>
+            </div>
+            <div class="mb-1 text-[28px] font-extrabold leading-none tracking-[-0.02em] text-[#eaeaf0]">{{ apiInfo.totalRequests }}</div>
+            <div class="text-[13px] text-[#9a9ab0]">Всего запросов</div>
+          </div>
+
+          <div class="rounded-xl border border-[#22222e] bg-[#141419] p-4">
+            <div class="mb-2 inline-flex h-10 w-10 items-center justify-center rounded-md bg-[rgba(52,216,122,0.1)] text-[#34d87a]">
+              <i class="pi pi-bolt"></i>
+            </div>
+            <div class="mb-1 text-[28px] font-extrabold leading-none tracking-[-0.02em] text-[#eaeaf0]">{{ apiInfo.todayRequests }}</div>
+            <div class="text-[13px] text-[#9a9ab0]">Сегодня</div>
+          </div>
+        </div>
+      </section>
     </template>
 
-    <div v-else class="card">
-      <div class="card__body">Данные API пока недоступны</div>
+    <div
+      v-else
+      class="rounded-xl border border-[#22222e] bg-[#141419] p-5 text-sm text-[#9a9ab0]"
+    >
+      Данные API пока недоступны
     </div>
   </div>
 </template>

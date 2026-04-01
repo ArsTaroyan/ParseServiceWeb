@@ -5,11 +5,10 @@ const API_TOKEN_KEY = 'parse_service_api_token';
 const USER_ID_STORAGE_KEY = 'parse_service_user_id';
 const LOGIN_STORAGE_KEY = 'parse_service_login';
 const ROLE_STORAGE_KEY = 'parse_service_role';
-const PARSER_ACCESS_IDS_STORAGE_KEY = 'parse_service_parser_access_ids';
 const REFRESH_PATH = '/auth/refresh';
 
 const DEV_SEED_REFRESH_TOKEN =
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjEzLCJpYXQiOjE3NzUwNTM2MDUsImV4cCI6MTc3NTY1ODQwNX0.-wafKJhXsIQJBdfsWOnjc7VzLacQu6He_mjHIBZpPp4';
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjEzLCJpYXQiOjE3NzUwNTQ3MzMsImV4cCI6MTc3NTY1OTUzM30.WNIZroediDlWnUcGl09SklzsVwv7JqXTHeQxqrcq8Aw';
 
 if (typeof window !== 'undefined' && !localStorage.getItem(REFRESH_TOKEN_KEY)) {
   localStorage.setItem(REFRESH_TOKEN_KEY, DEV_SEED_REFRESH_TOKEN);
@@ -123,19 +122,6 @@ function saveUserContextFromRefresh(payload: Record<string, unknown> | null): vo
   }
   if (role) {
     setStorageValue(ROLE_STORAGE_KEY, role);
-  }
-
-  const parserAccessRaw = payload.parserAccessIds ?? payload.parserAccessId;
-  if (Array.isArray(parserAccessRaw)) {
-    const parserAccessIds = parserAccessRaw
-      .map((item) => (typeof item === 'string' || typeof item === 'number' ? String(item).trim() : ''))
-      .filter(Boolean)
-      .join(',');
-    if (parserAccessIds) {
-      setStorageValue(PARSER_ACCESS_IDS_STORAGE_KEY, parserAccessIds);
-    }
-  } else if (typeof parserAccessRaw === 'string' && parserAccessRaw.trim()) {
-    setStorageValue(PARSER_ACCESS_IDS_STORAGE_KEY, parserAccessRaw.trim());
   }
 }
 

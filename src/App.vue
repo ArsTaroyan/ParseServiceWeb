@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import Button from 'primevue/button'
 import Sidebar from './components/layout/Sidebar.vue'
 
 const mobileMenuOpen = ref(false)
@@ -14,58 +15,35 @@ function closeMobileMenu() {
 </script>
 
 <template>
-  <div class="app-layout">
-    <!-- Overlay backdrop -->
+  <div class="min-h-screen bg-[#0a0a0f] text-[#eaeaf0] [font-family:Inter,-apple-system,BlinkMacSystemFont,sans-serif]">
     <div
-      class="sidebar-overlay"
-      :class="{ 'sidebar-overlay--visible': mobileMenuOpen }"
+      v-if="mobileMenuOpen"
+      class="fixed inset-0 z-40 cursor-pointer bg-black/60 backdrop-blur-sm lg:hidden"
       @click="closeMobileMenu"
-    ></div>
-
-    <!-- Sidebar -->
-    <Sidebar
-      :class="{ 'sidebar--open': mobileMenuOpen }"
-      @close-mobile="closeMobileMenu"
     />
 
-    <main class="app-main">
-      <!-- Mobile header (shown ≤900px) -->
-      <div class="mobile-header">
-        <div class="mobile-header__brand">
-          <span class="mobile-header__icon">⬡</span>
-          <span class="mobile-header__text">DataForge</span>
+    <Sidebar :mobile-open="mobileMenuOpen" @close-mobile="closeMobileMenu" />
+
+    <main class="min-h-screen lg:ml-[260px]">
+      <div class="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-[#22222e] bg-[#0d0d14] px-4 lg:hidden">
+        <div class="flex items-center gap-2">
+          <span class="text-lg text-[#34d87a]">⬡</span>
+          <span class="text-base font-extrabold tracking-tight">DataForge</span>
         </div>
-        <button class="mobile-header__burger" @click="toggleMobileMenu" aria-label="Меню">
-          <span></span>
-          <span></span>
-          <span></span>
-        </button>
+
+        <Button
+          unstyled
+          class="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-md text-[#eaeaf0] transition hover:bg-[#18181f]"
+          @click="toggleMobileMenu"
+          aria-label="Меню"
+        >
+          <i class="pi pi-bars text-sm"></i>
+        </Button>
       </div>
 
-      <div class="app-content">
-        <router-view v-slot="{ Component }">
-          <transition name="page" mode="out-in">
-            <component :is="Component" />
-          </transition>
-        </router-view>
+      <div class="mx-auto w-full max-w-[1100px] px-4 py-6 sm:px-6 lg:px-12 lg:py-10">
+        <router-view />
       </div>
     </main>
   </div>
 </template>
-
-<style scoped>
-.page-enter-active,
-.page-leave-active {
-  transition: opacity 0.2s ease, transform 0.2s ease;
-}
-
-.page-enter-from {
-  opacity: 0;
-  transform: translateY(8px);
-}
-
-.page-leave-to {
-  opacity: 0;
-  transform: translateY(-4px);
-}
-</style>

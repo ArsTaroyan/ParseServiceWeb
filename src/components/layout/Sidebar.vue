@@ -4,6 +4,10 @@ import { useRoute } from 'vue-router'
 import { resolveCurrentUserLogin } from '../../api/services'
 import { getAccessTokenContext } from '../../auth/accessToken'
 
+defineProps<{
+  mobileOpen: boolean
+}>()
+
 const route = useRoute()
 const accountLogin = ref('user')
 
@@ -20,6 +24,10 @@ const navItems = [
 
 function handleNavClick() {
   emit('closeMobile')
+}
+
+function isActive(path: string): boolean {
+  return route.path === path
 }
 
 async function loadCurrentLogin() {
@@ -51,202 +59,56 @@ onMounted(() => {
 </script>
 
 <template>
-  <aside class="sidebar" id="sidebar">
-    <div class="sidebar__brand">
-      <router-link to="/dashboard" class="sidebar__logo" @click="handleNavClick">
-        <span class="sidebar__logo-icon">⬡</span>
-        <span class="sidebar__logo-text">DataForge</span>
+  <aside
+    class="fixed left-0 top-0 z-50 flex h-screen w-[260px] flex-col border-r border-[#22222e] bg-[#0d0d14] transition-transform duration-300 lg:translate-x-0"
+    :class="mobileOpen ? 'translate-x-0' : '-translate-x-full'"
+  >
+    <div class="border-b border-[#22222e] px-5 py-[22px]">
+      <router-link to="/dashboard" class="flex cursor-pointer items-center gap-[10px]" @click="handleNavClick">
+        <span class="text-xl text-[#34d87a]">⬡</span>
+        <span class="text-[17px] font-extrabold tracking-[-0.02em] text-[#eaeaf0]">DataForge</span>
       </router-link>
     </div>
 
-    <nav class="sidebar__nav">
-      <span class="sidebar__nav-label">Меню</span>
+    <nav class="flex-1 px-3 py-5">
+      <span class="mb-[10px] block px-[10px] font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[#5f5f78]">
+        Меню
+      </span>
+
       <router-link
         v-for="item in navItems"
         :key="item.path"
         :to="item.path"
-        class="sidebar__link"
-        :class="{ 'sidebar__link--active': route.path === item.path }"
+        class="mb-1 flex cursor-pointer items-center gap-3 rounded-md px-[14px] py-[10px] text-sm font-medium transition"
+        :class="
+          isActive(item.path)
+            ? 'bg-[rgba(52,216,122,0.12)] text-[#6ee7a0]'
+            : 'text-[#9a9ab0] hover:bg-[#18181f] hover:text-[#eaeaf0]'
+        "
         @click="handleNavClick"
       >
-        <i :class="['pi', item.icon, 'sidebar__link-icon']"></i>
+        <i
+          :class="[
+            'pi',
+            item.icon,
+            'w-5 text-center text-base transition',
+            isActive(item.path) ? 'text-[#34d87a]' : 'text-[#5f5f78]',
+          ]"
+        ></i>
         <span>{{ item.label }}</span>
       </router-link>
     </nav>
 
-    <div class="sidebar__footer">
-      <div class="sidebar__user">
-        <div class="sidebar__avatar">
+    <div class="border-t border-[#22222e] px-4 pb-5 pt-4">
+      <div class="flex items-center gap-[10px]">
+        <div class="flex h-9 w-9 items-center justify-center rounded-full border border-[rgba(52,216,122,0.2)] bg-[rgba(52,216,122,0.12)] text-sm text-[#34d87a]">
           <i class="pi pi-user"></i>
         </div>
-        <div class="sidebar__user-info">
-          <span class="sidebar__user-name">Пользователь</span>
-          <span class="sidebar__user-plan">{{ accountLogin }}</span>
+        <div class="flex min-w-0 flex-col">
+          <span class="text-[13px] font-semibold">Пользователь</span>
+          <span class="truncate font-mono text-[11px] text-[#6ee7a0]">{{ accountLogin }}</span>
         </div>
       </div>
     </div>
   </aside>
 </template>
-
-<style scoped>
-.sidebar {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: var(--sidebar-width);
-  height: 100vh;
-  background: var(--bg-sidebar);
-  border-right: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  z-index: 50;
-  overflow-y: auto;
-  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.sidebar__brand {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 22px 20px;
-  border-bottom: 1px solid var(--border);
-}
-
-.sidebar__logo {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  text-decoration: none;
-}
-
-.sidebar__logo-icon {
-  font-size: 20px;
-  color: var(--accent);
-}
-
-.sidebar__logo-text {
-  font-size: 17px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  color: var(--text-primary);
-}
-
-.sidebar__version {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  color: var(--text-tertiary);
-  background: var(--bg-tertiary);
-  padding: 2px 8px;
-  border-radius: var(--radius-sm);
-}
-
-.sidebar__nav {
-  flex: 1;
-  padding: 20px 12px;
-}
-
-.sidebar__nav-label {
-  display: block;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  color: var(--text-tertiary);
-  padding: 0 10px;
-  margin-bottom: 10px;
-}
-
-.sidebar__link {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
-  border-radius: var(--radius-md);
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--text-secondary);
-  transition: all 0.2s;
-  margin-bottom: 4px;
-  text-decoration: none;
-}
-
-.sidebar__link:hover {
-  color: var(--text-primary);
-  background: var(--bg-tertiary);
-}
-
-.sidebar__link--active {
-  color: var(--text-accent);
-  background: var(--accent-glow);
-}
-
-.sidebar__link--active .sidebar__link-icon {
-  color: var(--accent);
-}
-
-.sidebar__link-icon {
-  font-size: 16px;
-  width: 20px;
-  text-align: center;
-  color: var(--text-tertiary);
-  transition: color 0.2s;
-}
-
-.sidebar__link:hover .sidebar__link-icon {
-  color: var(--text-primary);
-}
-
-.sidebar__footer {
-  padding: 16px 16px 20px;
-  border-top: 1px solid var(--border);
-}
-
-.sidebar__user {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.sidebar__avatar {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: var(--accent-glow);
-  border: 1px solid var(--border-accent);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--accent);
-  font-size: 14px;
-}
-
-.sidebar__user-info {
-  display: flex;
-  flex-direction: column;
-}
-
-.sidebar__user-name {
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.sidebar__user-plan {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-accent);
-}
-
-/* Mobile: sidebar slides off-screen by default */
-@media (max-width: 900px) {
-  .sidebar {
-    transform: translateX(-100%);
-    box-shadow: none;
-  }
-
-  .sidebar.sidebar--open {
-    transform: translateX(0);
-    box-shadow: 16px 0 48px rgba(0, 0, 0, 0.5);
-  }
-}
-</style>
