@@ -75,6 +75,18 @@ function normalizeParserFormats(value: unknown): ExportFormat[] {
   return unique.size > 0 ? Array.from(unique) : [];
 }
 
+function normalizeParserId(value: unknown): string | null {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return String(value);
+  }
+
+  if (typeof value === 'string' && value.trim()) {
+    return value.trim();
+  }
+
+  return null;
+}
+
 function isRawParser(value: unknown): value is RawParser {
   return (
     Boolean(value) &&
@@ -122,6 +134,44 @@ function extractParsers(payload: unknown): RawParser[] {
   }
 
   return [];
+}
+
+function extractParserAccessIds(payload: unknown): string[] {
+  const uniqueIds = new Set<string>();
+
+  const collectFromArray = (value: unknown): void => {
+    if (!Array.isArray(value)) return;
+    for (const rawId of value) {
+      const parserId = normalizeParserId(rawId);
+      if (parserId) uniqueIds.add(parserId);
+    }
+  };
+
+  const payloadRecord = toRecord(payload);
+  const candidates: Array<Record<string, unknown>> = [];
+
+  if (payloadRecord) {
+    candidates.push(payloadRecord);
+
+    const nestedData = toRecord(payloadRecord.data);
+    if (nestedData) candidates.push(nestedData);
+
+    const nestedResult = toRecord(payloadRecord.result);
+    if (nestedResult) candidates.push(nestedResult);
+  }
+
+  for (const candidate of candidates) {
+    collectFromArray(candidate.parserAccessIds);
+    collectFromArray(candidate.parserIds);
+    collectFromArray(candidate.accessIds);
+  }
+
+  const accessParsers = extractParsers(payload).map(normalizeParser);
+  for (const parser of accessParsers) {
+    uniqueIds.add(String(parser.id));
+  }
+
+  return Array.from(uniqueIds);
 }
 
 function normalizeParser(raw: RawParser): Parser {
@@ -180,6 +230,12 @@ function extractFilename(dispositionHeader: string | null, fallback: string): st
 export async function getParsersForCurrentUser(): Promise<Parser[]> {
   return apiRequest<unknown>('/parsers').then((payload) => {
     return extractParsers(payload).map(normalizeParser);
+  });
+}
+
+export async function getParserAccessIdsForCurrentUser(): Promise<string[]> {
+  return apiRequest<unknown>('/parsers/my-access').then((payload) => {
+    return extractParserAccessIds(payload);
   });
 }
 

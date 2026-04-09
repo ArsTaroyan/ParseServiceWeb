@@ -8,7 +8,7 @@ const ROLE_STORAGE_KEY = 'parse_service_role';
 const REFRESH_PATH = '/auth/refresh';
 
 const DEV_SEED_REFRESH_TOKEN =
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjEzLCJpYXQiOjE3NzUwNTQ3MzMsImV4cCI6MTc3NTY1OTUzM30.WNIZroediDlWnUcGl09SklzsVwv7JqXTHeQxqrcq8Aw';
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjUsImlhdCI6MTc3NTczMTcwNCwiZXhwIjoxNzc2MzM2NTA0fQ.d4aE_8HE-tzM5Ml5FFdquR6sfDDMUo-6SBQcGkolot4';
 
 if (typeof window !== 'undefined' && !localStorage.getItem(REFRESH_TOKEN_KEY)) {
   localStorage.setItem(REFRESH_TOKEN_KEY, DEV_SEED_REFRESH_TOKEN);

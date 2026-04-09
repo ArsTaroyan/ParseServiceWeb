@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import Button from 'primevue/button'
 import Skeleton from 'primevue/skeleton'
 import FormatBadge from '../components/common/FormatBadge.vue'
 import RunParserModal from '../components/modals/RunParserModal.vue'
 import { useParsingText } from '../composables/useParsingText'
 import {
+  getParserAccessIdsForCurrentUser,
   getParsersForCurrentUser,
   getProcessingHistory,
   runParserForCurrentUser,
@@ -21,17 +22,33 @@ interface ParserState {
 const loading = ref(true)
 const error = ref<string | null>(null)
 const parsers = ref<Parser[]>([])
+const parserAccessById = ref<Record<string, boolean>>({})
 const parserStates = ref<Record<string, ParserState>>({})
 const modalParser = ref<Parser | null>(null)
 const modalOpen = ref(false)
 const { parsingText } = useParsingText()
-let refreshTimer: ReturnType<typeof setInterval> | null = null
+
+function buildParserAccessMap(availableParsers: Parser[], parserAccessIds: string[]): Record<string, boolean> {
+  const allowedIds = new Set(parserAccessIds.map((value) => String(value)))
+  const accessMap: Record<string, boolean> = {}
+
+  for (const parser of availableParsers) {
+    accessMap[parser.id] = allowedIds.has(String(parser.id))
+  }
+
+  return accessMap
+}
+
+function hasParserAccess(parser: Parser): boolean {
+  return parserAccessById.value[parser.id] === true
+}
 
 function canDownloadParser(parser: Parser): boolean {
-  return parser.isActive !== false
+  return parser.isActive !== false && hasParserAccess(parser)
 }
 
 function parserActionLabel(parser: Parser): string {
+  if (!hasParserAccess(parser)) return 'Закрыт доступ'
   if (!canDownloadParser(parser)) return 'Недоступен'
   return 'Скачать'
 }
@@ -40,14 +57,27 @@ function parserActionIcon(parser: Parser): string {
   return canDownloadParser(parser) ? 'pi-play' : 'pi-lock'
 }
 
+function parserRestrictionLabel(parser: Parser): string | null {
+  if (parser.isActive === false) return 'Неактивен'
+  if (!hasParserAccess(parser)) return 'Закрыт доступ'
+  return null
+}
+
+async function refreshParserAccessState() {
+  const parserAccessIds = await getParserAccessIdsForCurrentUser()
+  parserAccessById.value = buildParserAccessMap(parsers.value, parserAccessIds)
+}
+
 async function loadParsersData() {
   try {
-    const [loadedParsers, processingHistory] = await Promise.all([
+    const [loadedParsers, parserAccessIds, processingHistory] = await Promise.all([
       getParsersForCurrentUser(),
+      getParserAccessIdsForCurrentUser(),
       getProcessingHistory(),
     ])
 
     parsers.value = loadedParsers
+    parserAccessById.value = buildParserAccessMap(loadedParsers, parserAccessIds)
 
     const nextStates: Record<string, ParserState> = {}
     for (const parser of loadedParsers) {
@@ -71,6 +101,7 @@ async function loadParsersData() {
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'Не удалось загрузить парсеры'
     parsers.value = []
+    parserAccessById.value = {}
     parserStates.value = {}
   } finally {
     loading.value = false
@@ -79,19 +110,22 @@ async function loadParsersData() {
 
 onMounted(() => {
   void loadParsersData()
-  refreshTimer = setInterval(() => {
-    void loadParsersData()
-  }, 3000)
 })
 
-onUnmounted(() => {
-  if (refreshTimer) clearInterval(refreshTimer)
-})
+async function openModal(parser: Parser) {
+  try {
+    await refreshParserAccessState()
+    if (!canDownloadParser(parser)) {
+      closeModal()
+      return
+    }
 
-function openModal(parser: Parser) {
-  if (!canDownloadParser(parser)) return
-  modalParser.value = parser
-  modalOpen.value = true
+    error.value = null
+    modalParser.value = parser
+    modalOpen.value = true
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : 'Не удалось проверить доступ к парсеру'
+  }
 }
 
 function closeModal() {
@@ -103,9 +137,16 @@ async function startParsing(format: ExportFormat) {
   if (!modalParser.value) return
 
   const parserId = modalParser.value.id
-  closeModal()
 
   try {
+    await refreshParserAccessState()
+    const parser = parsers.value.find((item) => item.id === parserId) ?? modalParser.value
+    if (!canDownloadParser(parser)) {
+      closeModal()
+      return
+    }
+
+    closeModal()
     await runParserForCurrentUser(parserId, format)
     await loadParsersData()
   } catch (err) {
@@ -186,10 +227,10 @@ async function startParsing(format: ExportFormat) {
           <template v-else>
             <div class="flex items-center justify-between gap-2">
               <span
-                v-if="parser.isActive === false"
+                v-if="parserRestrictionLabel(parser)"
                 class="font-mono text-[11px] uppercase tracking-[0.06em] text-[#f59e0b]"
               >
-                Неактивен
+                {{ parserRestrictionLabel(parser) }}
               </span>
               <span v-else></span>
 

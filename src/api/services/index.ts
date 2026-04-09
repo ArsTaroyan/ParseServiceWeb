@@ -9,5 +9,9 @@ export {
   stopRun,
   type UserHistoryPage,
 } from './history';
-export { getParsersForCurrentUser, runParserForCurrentUser } from './parsers';
+export {
+  getParserAccessIdsForCurrentUser,
+  getParsersForCurrentUser,
+  runParserForCurrentUser,
+} from './parsers';
 export { resolveCurrentUserId, resolveCurrentUserLogin } from './session';
