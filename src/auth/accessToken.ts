@@ -1,5 +1,7 @@
+import { getCookie } from '../utils/cookies'
+
 const ACCESS_TOKEN_KEYS = [
-  'parse_service_access_token',
+  'df_access_token',
   'access_token',
   'accessToken',
   'token',
@@ -29,18 +31,7 @@ function normalizeTokenString(token: string): string | null {
 }
 
 function getStorageValue(key: string): string | null {
-  if (typeof window === 'undefined') return null;
-
-  for (const storage of [window.localStorage, window.sessionStorage]) {
-    try {
-      const value = storage.getItem(key);
-      if (value) return value;
-    } catch {
-      // ignore storage read errors
-    }
-  }
-
-  return null;
+  return getCookie(key);
 }
 
 function getStoredAccessToken(): string | null {

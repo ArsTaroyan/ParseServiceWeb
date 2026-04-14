@@ -1,18 +1,14 @@
-const API_BASE_URL = 'http://192.168.5.9:3000/api/v1';
-const ACCESS_TOKEN_KEY = 'parse_service_access_token';
-const REFRESH_TOKEN_KEY = 'parse_service_refresh_token';
+import { getCookie, removeCookie, setCookie } from '../utils/cookies';
+
+// const API_BASE_URL = '/api/v1';
+const API_BASE_URL = 'http://192.168.5.9:3000';
+const ACCESS_TOKEN_COOKIE_KEY = 'df_access_token';
+const REFRESH_TOKEN_COOKIE_KEY = 'df_refresh_token';
 const API_TOKEN_KEY = 'parse_service_api_token';
 const USER_ID_STORAGE_KEY = 'parse_service_user_id';
 const LOGIN_STORAGE_KEY = 'parse_service_login';
 const ROLE_STORAGE_KEY = 'parse_service_role';
 const REFRESH_PATH = '/auth/refresh';
-
-const DEV_SEED_REFRESH_TOKEN =
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjUsImlhdCI6MTc3NTczMTcwNCwiZXhwIjoxNzc2MzM2NTA0fQ.d4aE_8HE-tzM5Ml5FFdquR6sfDDMUo-6SBQcGkolot4';
-
-if (typeof window !== 'undefined' && !localStorage.getItem(REFRESH_TOKEN_KEY)) {
-  localStorage.setItem(REFRESH_TOKEN_KEY, DEV_SEED_REFRESH_TOKEN);
-}
 
 interface RequestOptions extends Omit<RequestInit, 'body'> {
   body?: unknown;
@@ -86,16 +82,6 @@ function setStorageValue(key: string, value: string): void {
   }
 }
 
-function removeStorageValue(key: string): void {
-  for (const storage of getStorages()) {
-    try {
-      storage.removeItem(key);
-    } catch {
-      // ignore storage cleanup errors
-    }
-  }
-}
-
 function saveUserContextFromRefresh(payload: Record<string, unknown> | null): void {
   if (!payload) return;
 
@@ -126,12 +112,12 @@ function saveUserContextFromRefresh(payload: Record<string, unknown> | null): vo
 }
 
 function getStoredAccessToken(): string | null {
-  const rawValue = getStorageValue(ACCESS_TOKEN_KEY);
+  const rawValue = getCookie(ACCESS_TOKEN_COOKIE_KEY);
   return rawValue ? normalizeTokenString(rawValue) : null;
 }
 
 function getStoredRefreshToken(): string | null {
-  const rawValue = getStorageValue(REFRESH_TOKEN_KEY);
+  const rawValue = getCookie(REFRESH_TOKEN_COOKIE_KEY);
   return rawValue ? normalizeTokenString(rawValue) : null;
 }
 
@@ -147,13 +133,19 @@ export function getAuthToken(): string | null {
 export function setAuthTokens(accessToken: string, refreshToken?: string): void {
   const normalizedAccessToken = normalizeTokenString(accessToken);
   if (normalizedAccessToken) {
-    setStorageValue(ACCESS_TOKEN_KEY, normalizedAccessToken);
+    setCookie(ACCESS_TOKEN_COOKIE_KEY, normalizedAccessToken, {
+      path: '/',
+      sameSite: 'Lax',
+    });
   }
 
   if (refreshToken !== undefined) {
     const normalizedRefreshToken = normalizeTokenString(refreshToken);
     if (normalizedRefreshToken) {
-      setStorageValue(REFRESH_TOKEN_KEY, normalizedRefreshToken);
+      setCookie(REFRESH_TOKEN_COOKIE_KEY, normalizedRefreshToken, {
+        path: '/',
+        sameSite: 'Lax',
+      });
     }
   }
 }
@@ -165,8 +157,8 @@ export function setApiToken(token: string): void {
 }
 
 export function clearAuthTokens(): void {
-  removeStorageValue(ACCESS_TOKEN_KEY);
-  removeStorageValue(REFRESH_TOKEN_KEY);
+  removeCookie(ACCESS_TOKEN_COOKIE_KEY);
+  removeCookie(REFRESH_TOKEN_COOKIE_KEY);
 }
 
 async function getResponseErrorMessage(response: Response): Promise<string> {
