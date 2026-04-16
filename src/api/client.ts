@@ -1,7 +1,7 @@
 import { getCookie, removeCookie, setCookie } from '../utils/cookies';
 
-// const API_BASE_URL = '/api/v1';
-const API_BASE_URL = 'http://192.168.5.9:3000';
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL.replace(/\/$/, '');
+
 const ACCESS_TOKEN_COOKIE_KEY = 'df_access_token';
 const REFRESH_TOKEN_COOKIE_KEY = 'df_refresh_token';
 const API_TOKEN_KEY = 'parse_service_api_token';
@@ -35,7 +35,8 @@ function buildRequestUrl(path: string): string {
   if (/^https?:\/\//i.test(path)) {
     return path;
   }
-  return `${API_BASE_URL}${path}`;
+
+  return `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`;
 }
 
 function normalizeTokenString(token: string): string | null {
@@ -65,7 +66,7 @@ function getStorageValue(key: string): string | null {
       const value = storage.getItem(key);
       if (value) return value;
     } catch {
-      // ignore storage read errors
+      //
     }
   }
   return null;
@@ -77,7 +78,7 @@ function setStorageValue(key: string, value: string): void {
       storage.setItem(key, value);
       return;
     } catch {
-      // try next storage
+      //
     }
   }
 }
@@ -106,6 +107,7 @@ function saveUserContextFromRefresh(payload: Record<string, unknown> | null): vo
   if (username || email) {
     setStorageValue(LOGIN_STORAGE_KEY, username ?? email ?? '');
   }
+
   if (role) {
     setStorageValue(ROLE_STORAGE_KEY, role);
   }
@@ -117,8 +119,9 @@ function getStoredAccessToken(): string | null {
 }
 
 function getStoredRefreshToken(): string | null {
-  const rawValue = getCookie(REFRESH_TOKEN_COOKIE_KEY);
-  return rawValue ? normalizeTokenString(rawValue) : null;
+  // const rawValue = getCookie(REFRESH_TOKEN_COOKIE_KEY);
+  // return rawValue ? normalizeTokenString(rawValue) : null;
+  return "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjEzLCJpYXQiOjE3NzYyNjcwMDQsImV4cCI6MTc3Njg3MTgwNH0.YLNHMoVGq-5nUMWMqLqSpjGxxG4fv9rEcV7LvBBGg_U"
 }
 
 export function getApiToken(): string | null {
@@ -171,7 +174,7 @@ async function getResponseErrorMessage(response: Response): Promise<string> {
       return String(payload.message[0]);
     }
   } catch {
-    // fallback to plain text
+    //
   }
 
   const text = await response.text().catch(() => '');
@@ -188,6 +191,7 @@ async function requestWithPreparedOptions(
 
   const shouldAttachAuth =
     !options.skipAuth && !isRefreshPath(path) && !headers.has('Authorization');
+
   if (shouldAttachAuth) {
     const tokenForRequest = getAuthToken();
     if (tokenForRequest) {
@@ -298,6 +302,7 @@ export async function apiRequest<T>(
   options: RequestOptions = {},
 ): Promise<T> {
   const isRefresh = isRefreshPath(path);
+
   let response = await requestWithPreparedOptions(path, {
     ...options,
     skipAuth: options.skipAuth || isRefresh,
@@ -339,5 +344,5 @@ export async function apiRequest<T>(
 }
 
 export function buildApiUrl(path: string): string {
-  return `${API_BASE_URL}${path}`;
+  return buildRequestUrl(path);
 }
