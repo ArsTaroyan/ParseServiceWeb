@@ -30,16 +30,34 @@ function isActive(path: string): boolean {
   return route.path === path
 }
 
+function getSafeStorageValue(key: string): string | null {
+  if (typeof window === 'undefined') return null
+  try {
+    return window.localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+function setSafeStorageValue(key: string, value: string): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(key, value)
+  } catch {
+    // ignore storage write errors
+  }
+}
+
 async function loadCurrentLogin() {
   const tokenName = getAccessTokenContext().displayName
   if (tokenName) {
     accountLogin.value = tokenName
-    localStorage.setItem('parse_service_login', tokenName)
+    setSafeStorageValue('parse_service_login', tokenName)
     return
   }
 
-  const role = localStorage.getItem('parse_service_role')?.trim().toLowerCase()
-  const storedLogin = localStorage.getItem('parse_service_login')?.trim()
+  const role = getSafeStorageValue('parse_service_role')?.trim().toLowerCase()
+  const storedLogin = getSafeStorageValue('parse_service_login')?.trim()
 
   if (role === 'user' && storedLogin) {
     accountLogin.value = storedLogin

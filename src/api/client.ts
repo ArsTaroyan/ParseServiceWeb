@@ -1,7 +1,16 @@
 import { getCookie, removeCookie, setCookie } from '../utils/cookies';
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL.replace(/\/$/, '');
+function resolveApiBaseUrl(): string {
+  const rawApiBaseUrl = import.meta.env.VITE_API_BASE_URL
+  if (typeof rawApiBaseUrl !== 'string') {
+    return ''
+  }
 
+  const normalized = rawApiBaseUrl.trim().replace(/\/$/, '')
+  return normalized
+}
+
+const API_BASE_URL = resolveApiBaseUrl()
 const ACCESS_TOKEN_COOKIE_KEY = 'df_access_token';
 const REFRESH_TOKEN_COOKIE_KEY = 'df_refresh_token';
 const API_TOKEN_KEY = 'parse_service_api_token';
@@ -119,9 +128,8 @@ function getStoredAccessToken(): string | null {
 }
 
 function getStoredRefreshToken(): string | null {
-  // const rawValue = getCookie(REFRESH_TOKEN_COOKIE_KEY);
-  // return rawValue ? normalizeTokenString(rawValue) : null;
-  return "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjEzLCJpYXQiOjE3NzYyNjcwMDQsImV4cCI6MTc3Njg3MTgwNH0.YLNHMoVGq-5nUMWMqLqSpjGxxG4fv9rEcV7LvBBGg_U"
+  const rawValue = getCookie(REFRESH_TOKEN_COOKIE_KEY);
+  return rawValue ? normalizeTokenString(rawValue) : null;
 }
 
 export function getApiToken(): string | null {

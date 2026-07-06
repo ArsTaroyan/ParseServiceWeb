@@ -4,7 +4,6 @@ import Button from 'primevue/button'
 import Skeleton from 'primevue/skeleton'
 import FormatBadge from '../components/common/FormatBadge.vue'
 import RunParserModal from '../components/modals/RunParserModal.vue'
-import { useParsingText } from '../composables/useParsingText'
 import {
   getParserAccessIdsForCurrentUser,
   getParsersForCurrentUser,
@@ -36,7 +35,6 @@ const parserStates = ref<Record<string, ParserState>>({})
 const modalParser = ref<Parser | null>(null)
 const modalOpen = ref(false)
 const activeDownloadLock = ref<ActiveDownloadLock | null>(null)
-const { parsingText } = useParsingText()
 
 const isAnyDownloadInProgress = computed(() => activeDownloadLock.value !== null)
 
@@ -103,30 +101,51 @@ function saveActiveDownloadLock(lock: ActiveDownloadLock | null) {
   if (typeof window === 'undefined') return
 
   if (!lock) {
-    window.localStorage.removeItem(ACTIVE_DOWNLOAD_LOCK_KEY)
+    try {
+      window.localStorage.removeItem(ACTIVE_DOWNLOAD_LOCK_KEY)
+    } catch {
+      // ignore storage write errors
+    }
     return
   }
 
-  window.localStorage.setItem(ACTIVE_DOWNLOAD_LOCK_KEY, JSON.stringify(lock))
+  try {
+    window.localStorage.setItem(ACTIVE_DOWNLOAD_LOCK_KEY, JSON.stringify(lock))
+  } catch {
+    // ignore storage write errors
+  }
 }
 
 function restoreActiveDownloadLock() {
   if (typeof window === 'undefined') return
 
-  const raw = window.localStorage.getItem(ACTIVE_DOWNLOAD_LOCK_KEY)
+  let raw: string | null = null
+  try {
+    raw = window.localStorage.getItem(ACTIVE_DOWNLOAD_LOCK_KEY)
+  } catch {
+    raw = null
+  }
   if (!raw) return
 
   try {
     const parsed = JSON.parse(raw) as ActiveDownloadLock
 
     if (!parsed?.parserId || !parsed?.parserName || !parsed?.startedAt) {
-      window.localStorage.removeItem(ACTIVE_DOWNLOAD_LOCK_KEY)
+      try {
+        window.localStorage.removeItem(ACTIVE_DOWNLOAD_LOCK_KEY)
+      } catch {
+        // ignore storage write errors
+      }
       return
     }
 
     activeDownloadLock.value = parsed
   } catch {
-    window.localStorage.removeItem(ACTIVE_DOWNLOAD_LOCK_KEY)
+    try {
+      window.localStorage.removeItem(ACTIVE_DOWNLOAD_LOCK_KEY)
+    } catch {
+      // ignore storage write errors
+    }
   }
 }
 
